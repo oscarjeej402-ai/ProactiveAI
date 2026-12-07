@@ -1,0 +1,1816 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gurber — Fast file transfer</title>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+:root{color-scheme:light;--bg:#e8edf2;--panel:#fff;--line:#c5ced8;--muted:#65717e;--blue:#2879bd;--green:#58a83b}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;padding:28px 18px;background:var(--bg);color:#202830;font:14px/1.45 Arial,Helvetica,sans-serif}
+main{width:min(780px,100%);margin:0 auto;background:#fff;border:1px solid #c5ccd4;box-shadow:0 5px 18px #1d34451a}
+header{padding:18px 21px 14px;border-bottom:1px solid var(--line);background:linear-gradient(#fff,#f1f5f8)}h1{font-size:22px;font-weight:600;letter-spacing:-.3px;margin:0;color:#273746}.sub{color:#687581;margin:3px 0 0;font-size:12px}
+.tabs{display:flex;gap:3px;padding:7px 14px 0;background:#edf1f4;border-bottom:1px solid var(--line)}.tab{flex:0 0 auto;border:1px solid transparent;border-bottom:0;background:transparent;color:#53606d;padding:10px 20px;font-weight:600;cursor:pointer}.tab.active{background:#fff;color:#202830;border-color:var(--line);border-top:2px solid #438fc4;margin-top:0;padding-top:9px}
+.panel{padding:20px;background:#fff}.hidden{display:none!important}.label{font-size:13px;color:#35414c;font-weight:600;margin:0 0 7px}
+input[type=file],input[type=text],input[type=number],select,textarea{width:100%;padding:9px;border:1px solid #b9c2cc;border-radius:2px;background:#fff;color:#202830;font:13px Arial,Helvetica,sans-serif}
+button.primary,.copy{width:auto;min-width:150px;border:1px solid #1e659e;border-radius:3px;padding:8px 15px;margin-top:12px;background:linear-gradient(#4699d3,#2879b8);color:#fff;font-weight:600;font-size:13px;cursor:pointer}button:disabled{opacity:.48;cursor:not-allowed}.copy{background:linear-gradient(#fff,#e9edf1);border-color:#b8c1ca;color:#263746}
+.status{white-space:pre-line;margin-top:16px;padding:11px 12px;border:1px solid #d0d9e1;background:#f5f8fa;color:#5a6671;min-height:40px}.status.success{color:#287b28}.status.error{color:#b42318}
+.progress{display:none;margin-top:15px;padding:10px;border:1px solid #d3d9df;background:#fafbfc}.progress-top{display:flex;justify-content:space-between;gap:12px;font-size:12px;color:#586571;margin-bottom:7px}progress{width:100%;height:14px;accent-color:#5b9e38}.speed{color:#2673a9;font-weight:700;font-variant-numeric:tabular-nums}
+.code{user-select:all;-webkit-user-select:all;padding:11px;margin-top:7px;text-align:center;overflow-wrap:anywhere;background:#f6f8fa;border:1px solid #cbd3dc;color:#245f91;font:600 14px Consolas,monospace}.hint{font-size:12px;color:#78838e;margin-top:12px}.download{display:inline-block;margin-top:13px;color:#176da8;font-weight:600;text-decoration:none}.download:hover{text-decoration:underline}
+.segbar{display:none;gap:3px;margin-top:2px}.seg{flex:1;height:12px;background:#dfe5ea;border:1px solid #c5ced8;position:relative;overflow:hidden}.seg>i{position:absolute;left:0;top:0;bottom:0;width:0;background:#5b9e38}.seg.done>i{background:#2f7d1b}
+.source-counts{font-size:12px;color:#52616e;margin-top:8px}
+@media(max-width:520px){body{padding:10px}header{padding:14px}.panel{padding:15px}.tab{flex:1;padding:10px 8px}}
+.vis{display:flex;gap:20px}.vis label{display:flex;gap:7px;align-items:center;font-weight:600;color:#35414c;cursor:pointer}.vis input{width:18px;height:18px;margin:0}
+.pubrow{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid #e1e6eb}.pubrow .info{flex:1;min-width:0}.pubrow .nm{overflow-wrap:anywhere;font-weight:600;color:#273746}.pubrow .ds{color:#4a5560;font-size:13px;overflow-wrap:anywhere;margin-top:2px}.pubrow .mt{color:#65717e;font-size:12px;margin-top:2px}.pubrow .acts{display:flex;gap:8px}.pubrow button{margin-top:0;min-width:0}
+@media(max-width:520px){.pubrow{flex-wrap:wrap}.pubrow .acts{width:100%}}
+
+/* ---- polish ---- */
+body{background:radial-gradient(1100px 420px at 50% -120px,#cfe3f3 0,transparent 70%),var(--bg)}
+main{border-radius:12px;overflow:hidden;border-color:#bcc7d2;box-shadow:0 12px 34px #1d344524,0 2px 6px #1d34451a}
+header{display:flex;align-items:center;gap:13px;padding:18px 22px 16px;background:linear-gradient(135deg,#fff 0,#e9f2f9 100%);border-bottom:1px solid var(--line)}
+.logo{flex:none;width:40px;height:40px;border-radius:10px;display:flex;align-items:center;justify-content:center;background:linear-gradient(145deg,#56a6df,#2468a8);box-shadow:0 3px 8px #2468a84d,inset 0 1px 0 #ffffff59}
+h1{letter-spacing:-.4px}
+.tabs{padding:8px 14px 0;background:linear-gradient(#f1f5f8,#e7edf2)}
+.tab{border-radius:7px 7px 0 0;transition:background .15s,color .15s}
+.tab:hover:not(.active){background:#dde6ee;color:#2a3b4b}
+.tab.active{box-shadow:0 -3px 8px #1d344512}
+.panel{animation:panelIn .2s ease}
+@keyframes panelIn{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+input[type=file],input[type=text],input[type=number],input[type=password],select,textarea{border-radius:7px;transition:border-color .15s,box-shadow .15s}
+input[type=password]{width:100%;padding:9px;border:1px solid #b9c2cc;background:#fff;color:#202830;font:13px Arial,Helvetica,sans-serif}
+textarea{resize:vertical}
+input:focus,select:focus,textarea:focus{outline:none;border-color:#438fc4;box-shadow:0 0 0 3px #438fc433}
+input[type=file]::file-selector-button{margin-right:10px;padding:5px 12px;border:1px solid #b8c1ca;border-radius:6px;background:linear-gradient(#fff,#e9edf1);color:#263746;font-weight:600;cursor:pointer}
+input[type=checkbox],input[type=radio]{accent-color:#2879bd}
+button.primary,.copy{border-radius:7px;box-shadow:0 1px 2px #1d34452e;transition:filter .15s,transform .08s,box-shadow .15s}
+button.primary:hover:not(:disabled){filter:brightness(1.08);box-shadow:0 3px 8px #2879bd47}
+.copy:hover:not(:disabled){filter:brightness(.97);box-shadow:0 2px 6px #1d344524}
+button.primary:active:not(:disabled),.copy:active:not(:disabled){transform:translateY(1px);box-shadow:none}
+.status{border-radius:8px;border-left:4px solid #c5ced8}
+.status.success{background:#f3faf3;border-left-color:#58a83b}
+.status.error{background:#fdf3f2;border-left-color:#d9534f}
+.code{border-radius:8px;border-left:4px solid #438fc4;background:linear-gradient(#f8fafc,#eef3f7)}
+.progress{border-radius:9px;background:linear-gradient(#fbfcfd,#f4f7f9)}
+progress{-webkit-appearance:none;appearance:none;height:12px;border:0;border-radius:99px;overflow:hidden;background:#dfe5ea}
+progress::-webkit-progress-bar{background:#dfe5ea;border-radius:99px}
+progress::-webkit-progress-value{background:linear-gradient(90deg,#4fa52e,#7fd05a);border-radius:99px;transition:width .2s}
+progress::-moz-progress-bar{background:linear-gradient(90deg,#4fa52e,#7fd05a);border-radius:99px}
+.seg{border-radius:3px}
+.download{padding:8px 14px;border:1px solid #b9d3e8;border-radius:7px;background:#eef6fc;transition:background .15s}.download:hover{background:#dfeefa;text-decoration:none}
+.pubrow{border-radius:8px;transition:background .15s}.pubrow:hover{background:#f5f9fc}
+.pubthumb{flex:none;width:48px;height:48px;object-fit:cover;border-radius:7px;border:1px solid #d3dae1}
+.thumbrow{display:flex;gap:12px;align-items:center}.thumbimg{flex:none;width:72px;height:72px;object-fit:cover;border-radius:9px;border:1px solid #d3dae1;box-shadow:0 2px 6px #1d34451f}.thumbrow>div{flex:1;min-width:0}
+#gurberCard{display:flex;gap:14px;align-items:flex-start;margin-top:16px;padding:12px;border:1px solid #d0d9e1;border-radius:10px;background:linear-gradient(#fff,#f6f9fb);box-shadow:0 2px 8px #1d34451a;animation:panelIn .2s ease}
+#gurberCard.hidden{display:none}
+#gurberCard .cardbody{flex:1;min-width:0}#gurberCard .nm{font-weight:700;color:#273746;overflow-wrap:anywhere}#gurberCard .mt{color:#65717e;font-size:12px;margin-top:2px}#gurberCard .ds{color:#3c4853;margin-top:6px;overflow-wrap:anywhere}
+#gurberCard .msg{margin-top:8px;padding:8px 10px;border-left:3px solid #438fc4;background:#eef5fb;border-radius:0 7px 7px 0;color:#2c3a47;white-space:pre-wrap;overflow-wrap:anywhere}
+@media(prefers-reduced-motion:reduce){.panel,#gurberCard{animation:none}*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<header><div class="logo"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 20V6M8 6l-4 4M8 6l4 4"/><path d="M16 4v14M16 18l-4-4M16 18l4-4"/></svg></div><div><h1>Gurber</h1><p class="sub">Peer-to-peer file transfer</p></div></header>
+<div class="tabs"><button class="tab active" id="tab-send" onclick="switchTab('send')">Send</button><button class="tab" id="tab-seed" onclick="switchTab('seed')">Seed</button><button class="tab" id="tab-receive" onclick="switchTab('receive')">Receive</button><button class="tab" id="tab-public" onclick="switchTab('public')">Public</button></div>
+<section class="panel" id="panel-send">
+<p class="label">Choose a file to send</p><input type="file" id="fileInput">
+<p class="label" style="margin-top:16px">Password (optional)</p>
+<input type="password" id="sharePw" autocomplete="new-password" placeholder="Leave empty for no password">
+<input type="password" id="sharePw2" autocomplete="new-password" placeholder="Repeat the password" style="margin-top:8px">
+<p class="label" style="margin-top:12px">Encryption strength</p>
+<select id="pwStrength" style="width:auto;min-width:260px"><option value="600000">Strong (600,000 rounds)</option><option value="2000000" selected>Heavy (2,000,000 rounds)</option><option value="6000000">Maximum (6,000,000 rounds)</option></select>
+
+<p class="label" style="margin-top:16px">Visibility</p>
+<div class="vis"><label><input type="radio" name="shareVis" value="private" checked> Private</label><label><input type="radio" name="shareVis" value="public"> Public</label></div>
+<div id="pubDescBox">
+<p class="label" style="margin-top:16px">Description (optional)</p>
+<input type="text" id="shareDesc" maxlength="120" autocomplete="off">
+<p class="label" style="margin-top:12px">Message for the receiver (optional)</p>
+<textarea id="shareMsg" rows="3" maxlength="500"></textarea>
+<p class="label" style="margin-top:12px">Thumbnail</p>
+<div class="thumbrow"><img id="thumbPrev" class="thumbimg hidden" alt=""><div><input type="file" id="thumbInput" accept="image/*"><button class="copy hidden" id="btnThumbClear" type="button" style="margin-top:8px">Use automatic thumbnail</button></div></div>
+</div>
+<button class="primary" id="btnStartSend" disabled>Create share</button>
+<div id="offerSection" class="hidden"><p class="label" style="margin-top:20px" id="offerLabel">Share this code with the receiver</p><div class="code" id="offerCode"></div><button class="copy" id="btnCopyCode" onclick="copyText('offerCode')">Copy code</button><button class="copy" id="btnGurberFile" type="button" style="margin-left:8px" onclick="downloadGurber()">Download .gurber file</button></div>
+<div class="status" id="sendStatus">Choose a file to get started.</div>
+
+
+</section>
+<section class="panel hidden" id="panel-seed">
+<div class="hint" style="margin:0 0 14px;padding:10px 12px;border:1px solid #d0d9e1;background:#f5f8fa;color:#4a5560;line-height:1.5">
+<strong>How seeding works.</strong> There are two kinds of seed:<br>
+<strong>Full seed</strong> — you pick the complete original file. Receivers download chunks straight from this device.<br>
+<strong>Relay seed</strong> — you pick only a <code>.gurber</code> file. This device holds no file data: when a receiver asks it for a chunk, it fetches that chunk from the host or from a full seed and passes it on (Host → Relay seed → Receiver).<br>
+<span style="display:block;margin-top:6px">A relay needs the host or at least one full seed online, otherwise receivers can’t connect to it. Relays use this device’s upload and download bandwidth, keep the chunks only briefly in memory (nothing is written to disk), and can see the data they forward. Each hop is encrypted by WebRTC, but the relay decrypts and re-sends it. Keep this page open while seeding.</span></div>
+<p class="label">Seed file: the complete original file (full seed) or a .gurber file (relay seed)</p><input type="file" id="seedFileInput">
+<div id="seedGurberUnlock" class="hidden"><p class="label" style="margin-top:14px">This .gurber is password-protected</p><input type="password" id="seedGurberPw" autocomplete="off" placeholder="Password"><button class="primary" id="btnSeedUnlock" type="button">Unlock and use as relay</button></div>
+ <p class="label" style="margin-top:14px">Multi seed</p>
+<label style="display:flex;gap:8px;align-items:center;font-weight:600;color:#35414c">Act as <input type="number" id="multiSeedN" min="1" max="50" value="1" style="width:76px"> seed(s) from this device</label>
+
+<p class="label" style="margin-top:14px">Relay upstream lanes (relay seeds only)</p>
+<select id="relayLanes" style="width:auto;min-width:220px"><option value="1">1 lane per source</option><option value="2">2 lanes per source</option><option value="3" selected>3 lanes per source (recommended)</option><option value="4">4 lanes per source</option><option value="6">6 lanes per source</option></select>
+<label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-weight:600;color:#35414c;cursor:pointer"><input type="checkbox" id="relayPrefetch" checked style="width:18px;height:18px"> Read-ahead: relay prefetches the next chunks when a receiver reads in order</label>
+<button class="primary" id="btnStartSeed" disabled>Become a seed</button><button class="copy hidden" id="btnStopSeed" type="button" style="margin-left:8px">Stop seeding</button>
+<div id="seedShareSection" class="hidden"><p class="label" style="margin-top:20px">Seed-only share code</p><div class="code" id="seedShareCode"></div><button class="copy" onclick="copyText('seedShareCode')">Copy code</button><button class="copy" type="button" style="margin-left:8px" onclick="downloadSeedGurber()">Download .gurber file</button></div>
+<div id="seedCodeSection" class="hidden"><p class="label" style="margin-top:20px">Seed code (optional — receivers with auto-find don’t need it)</p><div class="code" id="seedCode"></div><button class="copy" onclick="copyText('seedCode')">Copy seed code</button></div>
+<div class="status" id="seedStatus">Choose the full file or a .gurber file to start seeding.</div>
+
+<div class="progress" id="seedUploadWrap">
+  <div class="progress-top"><span id="seedUploadLabel">Data uploaded from this seed</span><strong id="seedUploadText">0 B uploaded · 0.0%</strong></div>
+  <progress id="seedUploadBar" value="0" max="100"></progress>
+  <div class="progress-top" style="margin:7px 0 0"><span id="seedUploadDetail">Waiting for receiver requests</span><span id="seedPeerCount">0 receivers</span></div>
+</div>
+</section>
+<section class="panel hidden" id="panel-receive">
+<p class="label">Open a .gurber file (optional)</p><input type="file" id="gurberFileInput" accept=".gurber,application/json">
+<div id="gurberUnlock" class="hidden"><p class="label" style="margin-top:14px">This .gurber is password-protected</p><input type="password" id="gurberPw" autocomplete="off" placeholder="Password"><button class="primary" id="btnUnlock" type="button">Unlock and download</button></div>
+<p class="label" style="margin-top:14px">Main sender code</p><input type="text" id="offerInput" placeholder="gurber:…">
+<p class="label" style="margin-top:14px">Password (only if the sender set one)</p><input type="password" id="receivePw" autocomplete="off" placeholder="Password">
+<label style="display:flex;gap:8px;align-items:center;margin-top:14px;font-weight:600;color:#35414c;cursor:pointer"><input type="checkbox" id="autoSeeds" checked style="width:18px;height:18px"> Auto-find online seeds (full or relay) with the same file</label>
+<label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-weight:600;color:#35414c;cursor:pointer"><input type="checkbox" id="preferSeeds" checked style="width:18px;height:18px"> Prefer seeds (seeds take most of the work, main sender fills the gaps)</label>
+<label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-weight:600;color:#35414c;cursor:pointer"><input type="checkbox" id="autoKeepSeeding" style="width:18px;height:18px"> Keep seeding automatically when the download finishes</label>
+<p class="label" style="margin-top:14px">Lanes per source (parallel connections)</p>
+<select id="laneSetting" style="width:auto;min-width:220px"><option value="1">1 lane</option><option value="2" selected>2 lanes (recommended)</option><option value="3">3 lanes</option><option value="4">4 lanes</option><option value="5">5 lanes</option><option value="6">6 lanes</option></select>
+
+<p class="label" style="margin-top:14px">Segments (split the file into pieces, like IDM)</p>
+<select id="segmentSetting" style="width:auto;min-width:220px"><option value="1" selected>1 (normal)</option><option value="6">6 segments</option><option value="16">16 segments</option><option value="24">24 segments</option></select>
+<label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-weight:600;color:#35414c;cursor:pointer"><input type="checkbox" id="showSegments" checked style="width:18px;height:18px"> Show every segment on the progress bar</label>
+
+<p class="label" style="margin-top:14px">Parallel download threads (simultaneous chunk requests)</p>
+<select id="downloadThreads" style="width:auto;min-width:220px"><option value="auto" selected>Auto (recommended)</option><option value="8">8 threads</option><option value="16">16 threads</option><option value="32">32 threads</option><option value="64">64 threads</option><option value="96">96 threads</option><option value="128">128 threads</option><option value="192">192 threads</option></select>
+
+<p class="label" style="margin-top:14px">CPU workers (background chunk processing)</p>
+<select id="cpuWorkerSetting" style="width:auto;min-width:220px"><option value="auto" selected>Auto (leave one core free)</option><option value="1">1 worker</option><option value="2">2 workers</option><option value="4">4 workers</option><option value="8">8 workers</option><option value="all">All available logical cores</option></select>
+
+<p class="label" style="margin-top:14px">RAM buffer before writing to disk</p>
+<select id="ramSetting" style="width:auto;min-width:220px"><option value="auto" selected>Auto (recommended)</option><option value="50">50 MB</option><option value="100">100 MB</option><option value="250">250 MB</option><option value="500">500 MB</option><option value="1000">1 GB</option></select>
+
+<p class="label" style="margin-top:14px">Seed codes (optional, one per line)</p><textarea id="seedInputs" rows="3" placeholder="gurber-seed:…"></textarea>
+<button class="primary" id="btnStartReceive">Connect to sources</button>
+<div id="gurberCard" class="hidden"></div>
+<div class="status" id="receiveStatus">Waiting for a share code.</div>
+<div class="progress" id="receiveProgressWrap"><div class="progress-top"><span id="receiveProgressLabel">Connecting…</span><span><span class="speed" id="receiveSpeed">0 MB/s</span> · <span id="receiveEta">ETA —</span></span></div><progress id="receiveProgress" value="0" max="100"></progress><div class="segbar" id="segBar"></div><div class="hint" id="segCaption" style="display:none;margin-top:6px"></div><button class="copy" id="receivePause" type="button">Pause transfer</button></div>
+<div class="source-counts" id="sourceCounts">Seeds: 0</div>
+<a id="downloadLink" class="download hidden"></a>
+<div id="keepSeedBox" class="hidden"><button class="primary" id="btnKeepSeeding" type="button">Keep seeding this file</button><div class="hint" id="keepSeedNote" style="margin-top:8px">Turns this device into a full seed for the file you just downloaded, so others can get it from you too. Keep this page open.</div></div>
+
+</section>
+<section class="panel hidden" id="panel-public">
+<p class="label">Public shares</p>
+<input type="text" id="pubSearch" placeholder="Search by name" autocomplete="off">
+<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px"><select id="pubSort" style="width:auto"><option value="new">Newest first</option><option value="name">Name A–Z</option><option value="size">Largest first</option><option value="seeds">Most seeds</option></select><button class="primary" id="btnPubRefresh" type="button" style="margin-top:0">Refresh</button><button class="copy hidden" id="btnPubUnhide" type="button" style="margin-top:0"></button></div>
+<div id="pubList" style="margin-top:12px"></div>
+<div class="status" id="pubStatus">Looking for public shares…</div>
+</section>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+let mainPeer=null,seedPeer=null,sourceFile=null,seedFile=null,receiverPeer=null,unloading=false;
+let receiverPaused=false,completed=false,meta=null;
+let sources=[],parts=[],receivedBytes=0,totalChunks=0,lastPaint=0,rate=0,lastRateBytes=0,lastRateAt=0,sourcesReady=false;
+let receiveStartTimer=null,receiveRevealTimer=null,receiveDownloadArmed=false,receiveProgressVisible=false;
+function clearReceiveSpoolTimers(){clearTimeout(receiveStartTimer);clearTimeout(receiveRevealTimer);receiveStartTimer=receiveRevealTimer=null}
+function revealReceiveProgress(){if(receiveProgressVisible)return;receiveProgressVisible=true;$('receiveProgressWrap').style.display='block';if(meta)paint()}
+let seedUploadedBytes=0,seedChunksServed=0,seedReceivers=0;
+let finishedBlob=null,keptSegs=[],keptRoot=null; /* finished download kept on disk so this device can seed it */
+let relayMeta=null,relayUp=null,pendingSeedEnv=null; /* relayMeta: set when this device seeds from a .gurber only (relay seed) */
+let perm=new Uint32Array(0),posOf=new Uint32Array(0);
+const chunkBytes=512*1024,sourceIds={main:null,seed:null};
+/* Optional CPU worker pool. It computes a lightweight per-chunk fingerprint off the UI thread;
+   this keeps CPU-heavy chunk inspection from blocking the interface. It cannot accelerate a
+   network-limited transfer or pin workers to specific physical cores. */
+let cpuWorkers=[],cpuWorkerQueue=[],cpuWorkerUrl=null,cpuWorkerJobs=0,chunkFingerprints=[];
+function desiredCpuWorkers(){
+ const cores=Math.max(1,Number(navigator.hardwareConcurrency)||2),v=$('cpuWorkerSetting')?.value||'auto';
+ if(v==='all')return cores;
+ if(v==='auto')return Math.max(1,cores-1);
+ return Math.max(1,Math.min(cores,Number(v)||1));
+}
+function updateCpuWorkerNote(){
+ const n=desiredCpuWorkers(),cores=Math.max(1,Number(navigator.hardwareConcurrency)||2);
+ ($('cpuWorkerNote')||{}).textContent=`${n} background worker${n===1?'':'s'} selected · browser reports ${cores} logical core${cores===1?'':'s'}. This processes chunk fingerprints off the UI thread; network speed is still limited by the connection.`;
+}
+function stopCpuWorkers(){
+ for(const w of cpuWorkers)try{w.terminate()}catch(e){}
+ cpuWorkers=[];cpuWorkerQueue=[];cpuWorkerJobs=0;
+ if(cpuWorkerUrl){URL.revokeObjectURL(cpuWorkerUrl);cpuWorkerUrl=null}
+}
+function startCpuWorkers(){
+ stopCpuWorkers();chunkFingerprints=new Array(totalChunks);
+ const count=desiredCpuWorkers();
+ if(typeof Worker==='undefined'||typeof Blob==='undefined'||!URL.createObjectURL){updateCpuWorkerNote();return}
+ const code=`self.onmessage=e=>{const {id,index,buffer}=e.data;const u=new Uint8Array(buffer);let h=2166136261>>>0;for(let i=0;i<u.length;i++){h^=u[i];h=Math.imul(h,16777619)>>>0;}self.postMessage({id,index,hash:h.toString(16)});};`;
+ try{
+  cpuWorkerUrl=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));
+  for(let i=0;i<count;i++){
+   const w=new Worker(cpuWorkerUrl);w._busy=false;w.onmessage=e=>{const d=e.data;if(Number.isInteger(d.index))chunkFingerprints[d.index]=d.hash;w._busy=false;cpuWorkerJobs=Math.max(0,cpuWorkerJobs-1);runCpuWorkerQueue()};w.onerror=()=>{try{w.terminate()}catch(e){};cpuWorkers=cpuWorkers.filter(x=>x!==w);runCpuWorkerQueue()};cpuWorkers.push(w);
+  }
+ }catch(e){stopCpuWorkers()}
+ updateCpuWorkerNote();
+}
+function queueChunkFingerprint(index,data){
+ if(!cpuWorkers.length||!Number.isInteger(index))return;
+ let buffer;
+ try{buffer=data instanceof Blob?null:(data instanceof ArrayBuffer?data.slice(0):ArrayBuffer.isView(data)?data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength):null)}catch(e){return}
+ if(!buffer){if(data instanceof Blob)data.arrayBuffer().then(b=>{cpuWorkerQueue.push({index,buffer:b});runCpuWorkerQueue()}).catch(()=>{});return}
+ cpuWorkerQueue.push({index,buffer});runCpuWorkerQueue();
+}
+function runCpuWorkerQueue(){
+ for(const w of cpuWorkers){if(w._busy||!cpuWorkerQueue.length)continue;const job=cpuWorkerQueue.shift();w._busy=true;cpuWorkerJobs++;try{w.postMessage(job,[job.buffer])}catch(e){w._busy=false;cpuWorkerJobs=Math.max(0,cpuWorkerJobs-1)}}
+}
+const SCAN_BATCH=64,SCAN_EVERY=12000;
+let allSrcs=[],scanTimer=null,seedFp=null,autoSeedN=0,cnt=new Uint8Array(0),frontier=0,lastStatusAt=0;let seedScanCursor=0,seedScanLimit=SCAN_BATCH;const badIds=new Set();
+/* Seeds register under a predictable id built from the file fingerprint (slots 0..11), so a receiver
+   that knows the file can find them with no code: it just tries each slot. */
+function safeFp(fp){return String(fp).replace(/[^a-z0-9]+/gi,'-')}
+function seedIdFor(fp,slot){return 'gbr-seed-'+safeFp(fp)+'-'+slot}
+const MAX_TRIES=4,CONNECT_TIMEOUT=20000,STALL_TIMEOUT=30000;
+/* STUN + TURN. The old version had STUN only, so a seed behind mobile data / CGNAT / a strict
+   router could never connect to the receiver. TURN relays the traffic when a direct path fails. */
+const ICE=[
+ {urls:'stun:stun.l.google.com:19302'},
+ {urls:'stun:stun1.l.google.com:19302'},
+ {urls:'stun:stun.cloudflare.com:3478'},
+ {urls:'stun:global.stun.twilio.com:3478'},
+ {urls:['turn:eu-0.turn.peerjs.com:3478','turn:us-0.turn.peerjs.com:3478'],username:'peerjs',credential:'peerjsp'},
+ {urls:['turn:openrelay.metered.ca:80','turn:openrelay.metered.ca:443','turn:openrelay.metered.ca:443?transport=tcp'],username:'openrelayproject',credential:'openrelayproject'}
+];
+function newPeer(id){const o={config:{iceServers:ICE}};return id?new Peer(id,o):new Peer(o)}
+function switchTab(t){for(const x of ['send','seed','receive','public']){$('tab-'+x).classList.toggle('active',x===t);$('panel-'+x).classList.toggle('hidden',x!==t)}if(t==='public')pubTabShown();else pubTabHidden()}
+function setStatus(id,msg,type=''){const e=$(id);e.textContent=msg;e.className='status '+type}
+function copyText(id){
+ const sid=(id==='seedCode'||id==='seedShareCode')?'seedStatus':'sendStatus';
+ const ok=()=>setStatus(sid,'Code copied.','success');
+ const bad=()=>setStatus(sid,'Copy failed. Select and copy the code.','error');
+ const legacy=()=>{try{const r=document.createRange();r.selectNodeContents($(id));const s=getSelection();s.removeAllRanges();s.addRange(r);const done=document.execCommand('copy');s.removeAllRanges();done?ok():bad()}catch(e){bad()}};
+ if(navigator.clipboard&&window.isSecureContext)navigator.clipboard.writeText($(id).textContent).then(ok).catch(legacy);else legacy();
+}
+function fmt(n){if(!Number.isFinite(n)||n<=0)return '0 KB/s';return n>=1048576?(n/1048576).toFixed(2)+' MB/s':(n/1024).toFixed(1)+' KB/s'}
+function eta(n,b){if(b<1024)return 'ETA —';let s=Math.ceil(n/b);return s<60?`ETA ${s}s`:s<3600?`ETA ${Math.floor(s/60)}m ${s%60}s`:`ETA ${Math.floor(s/3600)}h ${Math.floor(s%3600/60)}m`}
+function formatBytes(n){if(n>=1073741824)return (n/1073741824).toFixed(2)+' GB';if(n>=1048576)return (n/1048576).toFixed(2)+' MB';if(n>=1024)return (n/1024).toFixed(1)+' KB';return n+' B'}
+function updateSeedUploadMeter(){
+ if(!seedFile&&!relayMeta)return;
+ const isRelay=!seedFile&&!!relayMeta;
+ const total=(seedFile?seedFile.size:relayMeta.size)||0,pct=total?Math.min(100,seedUploadedBytes/total*100):0;
+ $('seedUploadWrap').style.display='block';
+ $('seedUploadBar').value=pct;
+ $('seedUploadLabel').textContent=isRelay?'Data relayed through this seed':'Data uploaded from this seed';
+ $('seedUploadText').textContent=formatBytes(seedUploadedBytes)+(isRelay?' relayed · ':' uploaded · ')+pct.toFixed(1)+'%';
+ $('seedUploadDetail').textContent=seedChunksServed+(isRelay?' chunks relayed':' chunks served');
+ $('seedPeerCount').textContent=seedReceivers+' receiver'+(seedReceivers===1?'':'s');
+}
+
+/* ---------- keep the tablet awake ---------- */
+let wakeLock=null;
+async function holdAwake(){try{if('wakeLock' in navigator&&!wakeLock&&document.visibilityState==='visible'){wakeLock=await navigator.wakeLock.request('screen');wakeLock.addEventListener('release',()=>{wakeLock=null})}}catch(e){}}
+document.addEventListener('visibilitychange',()=>{
+ if(document.visibilityState!=='visible')return;
+ if(mainPeer||seedInsts.length||receiverPeer)holdAwake();
+ if(receiverPeer&&!completed&&!receiverPaused&&meta&&$('autoSeeds').checked)scanSeeds()
+ /* Android drops the signaling socket while the page is in the background (e.g. while you copy the
+    seed code into another app). Reconnect as soon as the page is visible again. */
+ for(const p of [mainPeer,...seedInsts.map(i=>i.peer),relayUp&&relayUp.peer,receiverPeer])if(p&&!p.destroyed&&p.disconnected)try{p.reconnect()}catch(e){}
+});
+
+/* ---------- file helpers ---------- */
+async function checkReadable(f){
+ try{await f.slice(0,Math.min(f.size,1024)).arrayBuffer();return true}catch(e){return false}
+}
+const fpCache=new WeakMap();
+/* cheap fingerprint (size + hash of first/last 64 KB) so a seed with the wrong file is detected.
+   Names are NOT compared: Android often renames files ("name (1).zip"), which used to reject good seeds. */
+async function fingerprint(f){
+ if(fpCache.has(f))return fpCache.get(f);
+ let h=2166136261>>>0;
+ const feed=u8=>{for(let i=0;i<u8.length;i++){h^=u8[i];h=Math.imul(h,16777619)>>>0}};
+ const n=65536;
+ try{
+  feed(new Uint8Array(await f.slice(0,n).arrayBuffer()));
+  if(f.size>n)feed(new Uint8Array(await f.slice(Math.max(n,f.size-n)).arrayBuffer()));
+ }catch(e){}
+ const fp=f.size+':'+h.toString(16);
+ fpCache.set(f,fp);return fp;
+}
+
+/* ---------- source side (main sender + seed) ---------- */
+function installSource(peer,getFile,statusId,isSeed,relay){
+ const laneConns=new Map(); /* a receiver may open several lanes: count it once */
+ peer.on('connection',c=>{
+  let counted=false;
+  const onOpen=()=>{if(isSeed&&!counted){counted=true;const n=(laneConns.get(c.peer)||0)+1;laneConns.set(c.peer,n);if(n===1){seedReceivers++;updateSeedUploadMeter()}}};
+  const onGone=()=>{if(isSeed&&counted){counted=false;const n=(laneConns.get(c.peer)||1)-1;if(n<=0){laneConns.delete(c.peer);seedReceivers=Math.max(0,seedReceivers-1);updateSeedUploadMeter()}else laneConns.set(c.peer,n)}};
+  if(c.open)onOpen();else c.on('open',onOpen);
+  c.on('close',onGone);
+  c.on('error',onGone);
+  const send=m=>{try{if(c.open)c.send(m)}catch(e){}};
+  /* pause: the receiver tells every lane to stop. Requests that arrive (or finish reading) while paused
+     are held, not sent, and are served when 'resume' arrives. Only chunks already in the network buffer still land. */
+  let paused=false;const held=[];
+  let authed=false;
+  const needAuth=()=>!isSeed&&!!shareToken&&!authed;
+  const serveGet=async index=>{
+   const f=relay?relay.meta():getFile();
+   if(!f){send({type:'err',index,msg:'no file selected'});return}
+   const a=index*chunkBytes;
+   if(a>=f.size){send({type:'err',index,msg:'chunk out of range'});return}
+   const b=Math.min(f.size,a+chunkBytes);
+   if(paused){held.push(index);return}
+   let buf;
+   if(relay){
+    /* relay seed: there is no local file, the chunk is fetched from the host or a full seed */
+    try{buf=await relay.fetch(index)}
+    catch(e){send({type:'err',index,msg:'relay could not fetch this chunk'});return}
+    if(!buf||buf.byteLength!==b-a){send({type:'err',index,msg:'relay got a bad chunk'});return}
+   }else
+   try{buf=await f.slice(a,b).arrayBuffer()}
+   catch(e){setStatus(statusId,'Could not read the file ('+(e.name||e.message)+'). If it is a cloud-only file, pick a copy stored on this device.','error');send({type:'err',index,msg:'could not read its file'});return}
+   if(!c.open)return;
+   if(paused){held.push(index);return}
+   try{
+    c.send({type:'chunk-header',index,size:buf.byteLength});
+    c.send(buf);
+   }catch(e){setStatus(statusId,'Could not send a chunk: '+e.message,'error');send({type:'err',index,msg:'send failed'});return}
+   if(isSeed){seedUploadedBytes+=buf.byteLength;seedChunksServed++;updateSeedUploadMeter()}
+  };
+  c.on('close',()=>{held.length=0});
+  c.on('data',async d=>{
+   if(!d||typeof d!=='object'||d instanceof ArrayBuffer||ArrayBuffer.isView(d))return;
+   if(d.type==='auth'){
+    /* password-protected share: only a receiver that holds the token from the unlocked .gurber gets served */
+    if(!isSeed&&shareToken){
+     const okTok=typeof d.token==='string'&&tokEq(d.token,shareToken);
+     let okPw=false;
+     if(!okTok&&typeof d.pw==='string'&&sharePassword){
+      if(Date.now()<authLockUntil){send({type:'err',index:-1,msg:'password required (too many wrong attempts, wait a minute)'});setTimeout(()=>{try{c.close()}catch(e){}},250);return}
+      okPw=tokEq(d.pw,sharePassword);
+      if(!okPw){authFails++;if(authFails>=5)authLockUntil=Date.now()+60000*Math.min(2**(authFails-5),60)}
+     }
+     if(okTok||okPw){if(okPw)authFails=0;authed=true;send({type:'auth-ok'})}
+     else{send({type:'err',index:-1,msg:'password required'});setTimeout(()=>{try{c.close()}catch(e){}},250)}
+    }
+    return;
+   }
+   if(needAuth()){send({type:'auth-required'});return}
+   if(d.type==='info'){
+    if(relay){
+     /* relays never answer other relays (no relay-to-relay chains), and stay silent until they have an upstream */
+     if(d.from==='relay')return;
+     const m=relay.meta();if(!m||!relay.ready())return;
+     send({type:'info',name:m.name,size:m.size,mime:m.mime,fp:m.fp,role:'relay'});return;
+    }
+    const f=getFile();if(!f)return;
+    const fp=await fingerprint(f);
+    send({type:'info',name:f.name,size:f.size,mime:f.type||'application/octet-stream',fp,role:isSeed?'seed':'host'});
+   }else if(d.type==='get'){
+    if(!Number.isInteger(d.index)||d.index<0)return;
+    if(paused){held.push(d.index);return}
+    serveGet(d.index);
+   }else if(d.type==='pause'){
+    paused=true;
+   }else if(d.type==='resume'){
+    paused=false;
+    for(const i of held.splice(0))serveGet(i);
+   }
+  });
+ });
+}
+/* the sender keeps the same id between sessions, so a .gurber file stays valid after the page is reopened */
+function stableMainId(fresh){
+ try{
+  let id=fresh?null:localStorage.getItem('gurber_main_id');
+  if(!id){id='gbr-main-'+Array.from(crypto.getRandomValues(new Uint8Array(9)),b=>(b%36).toString(36)).join('');localStorage.setItem('gurber_main_id',id)}
+  return id;
+ }catch(e){return undefined}
+}
+let idRetries=0;
+let shareToken=null,sharePassword=null,gurberToken=null,pendingEnv=null,authFails=0,authLockUntil=0;
+let dlBegan=false,connectBegun=false,knownFp=null,knownName=null;
+const validFp=v=>typeof v==='string'&&/^\d+:[0-9a-f]+$/i.test(v);
+const gurberOk=d=>!!d&&d.format==='gurber'&&((typeof d.main==='string'&&!!d.main)||validFp(d.fp));
+/*CRYPTO-START*/
+const te=new TextEncoder(),td=new TextDecoder();
+const b64=u8=>{let s='';for(let i=0;i<u8.length;i+=0x8000)s+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000));return btoa(s)};
+const unb64=t=>Uint8Array.from(atob(t),ch=>ch.charCodeAt(0));
+const hex=u8=>Array.from(u8,b=>b.toString(16).padStart(2,'0')).join('');
+function tokEq(a,b){if(a.length!==b.length)return false;let r=0;for(let i=0;i<a.length;i++)r|=a.charCodeAt(i)^b.charCodeAt(i);return r===0}
+async function deriveKey(pw,salt,iter){
+ const base=await crypto.subtle.importKey('raw',te.encode(String(pw).normalize('NFKC')),'PBKDF2',false,['deriveKey']);
+ return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:iter,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+}
+/* the whole .gurber payload is encrypted and padded to a multiple of 1 KB, so neither the file name,
+   the sender id, nor their lengths are visible. Only the format, round count, salt and iv are in the clear. */
+async function sealGurber(obj,pw,iter){
+ const salt=crypto.getRandomValues(new Uint8Array(32)),iv=crypto.getRandomValues(new Uint8Array(12));
+ const raw=te.encode(JSON.stringify(obj));
+ const pt=new Uint8Array(Math.ceil((raw.length+1)/1024)*1024).fill(0x20);pt.set(raw);
+ const head={format:'gurber',v:2,kdf:'pbkdf2-sha256',iter,cipher:'aes-256-gcm',salt:b64(salt),iv:b64(iv)};
+ const aad=te.encode(`gurber|2|${iter}|${head.salt}|${head.iv}`);
+ const key=await deriveKey(pw,salt,iter);
+ const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:aad,tagLength:128},key,pt);
+ return {...head,data:b64(new Uint8Array(ct))};
+}
+async function openGurber(env,pw){
+ if(!env||env.v!==2||env.kdf!=='pbkdf2-sha256'||env.cipher!=='aes-256-gcm'||!Number.isInteger(env.iter)||env.iter<100000||env.iter>20000000||typeof env.salt!=='string'||typeof env.iv!=='string'||typeof env.data!=='string')throw new Error('format');
+ let salt,iv,ct;try{salt=unb64(env.salt);iv=unb64(env.iv);ct=unb64(env.data)}catch(e){throw new Error('format')}
+ if(salt.length!==32||iv.length!==12||ct.length<17)throw new Error('format');
+ const key=await deriveKey(pw,salt,env.iter);
+ let pt;
+ try{pt=await crypto.subtle.decrypt({name:'AES-GCM',iv,additionalData:te.encode(`gurber|2|${env.iter}|${env.salt}|${env.iv}`),tagLength:128},key,ct)}
+ catch(e){throw new Error('auth')}
+ try{return JSON.parse(td.decode(pt).trim())}catch(e){throw new Error('format')}
+}
+/*CRYPTO-END*/
+/* each protected share gets a random access token (kept on this device, so older .gurber files keep working) */
+function loadShareToken(fp){
+ const k='gurber_tok:'+fp;
+ try{let t=localStorage.getItem(k);if(!t||!/^[0-9a-f]{64}$/.test(t)){t=hex(crypto.getRandomValues(new Uint8Array(32)));localStorage.setItem(k,t)}return t}
+ catch(e){return hex(crypto.getRandomValues(new Uint8Array(32)))}
+}
+function authMsg(src){
+ if(!src||!src.main)return null;
+ if(gurberToken)return {type:'auth',token:gurberToken};
+ const pw=$('receivePw').value;
+ return pw?{type:'auth',pw}:null;
+}
+function setPwLock(b){for(const id of ['sharePw','sharePw2','pwStrength','shareDesc','shareMsg','thumbInput','btnThumbClear'])$(id).disabled=b;for(const r of document.querySelectorAll('input[name=shareVis]'))r.disabled=b}
+async function downloadGurber(){
+ if(!sourceFile||!sourceIds.main)return;
+ const fp=await fingerprint(sourceFile);
+ const data={format:'gurber',v:1,name:sourceFile.name,size:sourceFile.size,mime:sourceFile.type||'application/octet-stream',fp,main:sourceIds.main,...(shareInfo.desc?{desc:shareInfo.desc}:{}),...(shareInfo.msg?{msg:shareInfo.msg}:{}),...(shareInfo.thumb?{thumb:shareInfo.thumb}:{}),...(isPublicShare?{pub:true,t:pubOwnT}:{})};
+ let out,fname;
+ if(shareToken&&sharePassword){
+  const iter=Number($('pwStrength').value)||2000000;
+  const btn=$('btnGurberFile');btn.disabled=true;
+  setStatus('sendStatus','Encrypting… the key derivation is deliberately slow and can take several seconds.');
+  await new Promise(r=>setTimeout(r,30));
+  try{out=JSON.stringify(await sealGurber({...data,token:shareToken},sharePassword,iter))}
+  catch(e){btn.disabled=false;setStatus('sendStatus','Encryption failed: '+(e.message||e),'error');return}
+  btn.disabled=false;
+  /* the real name is hidden inside, so don't leak it in the file name either */
+  fname='gurber-'+hex(crypto.getRandomValues(new Uint8Array(3)))+'.gurber';
+ }else{out=JSON.stringify(data);fname=sourceFile.name+'.gurber'}
+ const a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob([out],{type:'application/json'}));
+ a.download=fname;
+ document.body.appendChild(a);a.click();a.remove();
+ setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+ setStatus('sendStatus','Saved '+fname+(shareToken?' (password-protected, encrypted)':'')+'. Keep this page open so receivers can download from you.','success');
+}
+function startSource(attempt=0){
+ const statusId='sendStatus';
+ const peer=newPeer(sourceIds.main||stableMainId());
+ mainPeer=peer;
+ installSource(peer,()=>sourceFile,statusId,false);
+ peer.on('open',id=>{
+  sourceIds.main=id;
+  $('offerCode').textContent='gurber:'+id;$('offerSection').classList.remove('hidden');
+  if(!shareToken)fingerprint(sourceFile).then(fp=>{if(mainPeer===peer&&sourceIds.main===id)$('offerCode').textContent='gurber:'+id+'@'+fp}).catch(()=>{});
+  setStatus(statusId,isPublicShare?'Main source ready. Listed in the Public tab.':'Main source ready.','success');
+  if(isPublicShare){const f=sourceFile;fingerprint(f).then(fp=>{if(mainPeer!==peer)return;pubOwnFp=fp;pubHost({name:f.name,size:f.size,mime:f.type||'application/octet-stream',fp,main:id,locked:!!shareToken,t:pubOwnT,desc:pubOwnDesc,thumb:shareInfo.thumb})}).catch(()=>{})}
+  holdAwake();
+ });
+ peer.on('disconnected',()=>{
+  if(unloading||peer.destroyed||peer.__retired)return;
+  setStatus(statusId,'Lost the connection to the signaling server. Reconnecting…');
+  setTimeout(()=>{if(!peer.destroyed&&peer.disconnected&&!peer.__retired)try{peer.reconnect()}catch(e){}},2000);
+ });
+ peer.on('error',e=>{
+  if(e.type==='unavailable-id'&&!sourceIds.main){
+   /* the saved id is still registered (old tab not fully gone yet): retry it a few times, then use a new one */
+   peer.__retired=true;try{peer.destroy()}catch(x){}
+   mainPeer=null;idRetries++;
+   setStatus(statusId,'Saved sender id is still in use. Retrying…');
+   if(idRetries>3){stableMainId(true);idRetries=0}
+   setTimeout(()=>{if(!unloading&&!mainPeer)startSource()},3000);
+   return;
+  }
+  setStatus(statusId,'Peer error: '+e.type+(e.type==='network'||e.type==='server-error'||e.type==='socket-error'?' (cannot reach the signaling server — check the internet connection)':''),'error');
+  if(!sourceIds.main){
+   peer.__retired=true;try{peer.destroy()}catch(x){}
+   mainPeer=null;$('btnStartSend').disabled=false;setPwLock(false);
+  }
+ });
+ peer.on('close',()=>{
+  /* peer destroyed after having been online: bring it back under the SAME id so codes stay valid */
+  if(unloading||peer.__retired||!sourceIds.main||attempt>=30)return;
+  setStatus(statusId,'Source went offline. Restarting…');
+  setTimeout(()=>{if(!unloading)startSource(attempt+1)},3000);
+ });
+}
+$('fileInput').addEventListener('change',e=>{
+ sourceFile=e.target.files[0]||null;
+ $('btnStartSend').disabled=!sourceFile||!!mainPeer;
+ ($('sendFilesNote')||{}).textContent=sourceFile?sourceFile.name:'Select one file to create a share code.';
+ setStatus('sendStatus',sourceFile?`Ready: ${sourceFile.name} · ${(sourceFile.size/1048576).toFixed(2)} MB`:'Choose a file to get started.');
+});
+$('btnStartSend').addEventListener('click',async()=>{
+ if(!sourceFile||mainPeer)return;
+ if(typeof Peer==='undefined'){setStatus('sendStatus','PeerJS did not load. Check your internet connection, reload the page, and try again.','error');return}
+ $('btnStartSend').disabled=true;setStatus('sendStatus','Checking selected file…');
+ if(!await checkReadable(sourceFile)){
+  setStatus('sendStatus','Cannot read this file. Pick a copy stored on this device and try again.','error');
+  $('btnStartSend').disabled=false;return;
+ }
+ const pw=$('sharePw').value,pw2=$('sharePw2').value;
+ if(pw||pw2){
+  const bad=m=>{setStatus('sendStatus',m,'error');$('btnStartSend').disabled=false};
+  if(pw!==pw2){bad('The two passwords do not match.');return}
+  if(pw.length<8){bad('Use at least 8 characters for the password.');return}
+  if(!(window.crypto&&crypto.subtle)){bad('Encryption needs a secure page (https:// or a local file). Open Gurber that way, or leave the password empty.');return}
+  sharePassword=pw;shareToken=loadShareToken(await fingerprint(sourceFile));
+ }else{sharePassword=null;shareToken=null}
+ isPublicShare=(document.querySelector('input[name=shareVis]:checked')||{}).value==='public';
+ pubOwnT=Date.now();pubOwnDesc=pubCleanDesc($('shareDesc').value);shareInfo={desc:pubOwnDesc,msg:cleanMsg($('shareMsg').value),thumb:curThumb||''};
+ setPwLock(true);
+ startSource();
+});
+/* ---------- relay seed: seeding with only a .gurber file ----------
+   HOST (full file) --- RELAY SEED (.gurber only) --- RECEIVER
+   The relay registers under the same predictable seed ids as a full seed, so receivers find it by themselves. When a receiver asks it
+   for a chunk, it asks the host and/or full seeds (through its own upstream peer), then forwards the chunk. */
+const RELAY_CACHE=64,RELAY_TRY_MS=15000,RELAY_DEADLINE_MS=45000,RELAY_MAX_SEEDS=6,RELAY_LANE_DEPTH=4,RELAY_PF=4,RELAY_PF_MAX=6,RELAY_RECENT=96;
+const relayWantedLanes=()=>Math.max(1,Math.min(6,Number($('relayLanes').value)||3));
+const relayApi={meta:()=>relayMeta,fetch:i=>relayFetch(i),ready:()=>!!relayUp&&relayUp.ups.some(u=>u.state==='ready')};
+function relayIsBad(up,id){const t=up.bad.get(id);if(!t)return false;if(t===Infinity||Date.now()<t)return true;up.bad.delete(id);return false}
+function stopRelayUpstream(){
+ const up=relayUp;if(!up)return;relayUp=null;up.stopped=true;clearInterval(up.timer);
+ for(const [i,p] of [...up.pending]){clearTimeout(p.timer);clearTimeout(p.dl);for(const w of p.waiters)w.rej(new Error('relay stopped'))}
+ up.pending.clear();up.cache.clear();
+ for(const u of up.ups){clearTimeout(u.timer);for(const l of u.lanes)try{l.c.close()}catch(e){}u.lanes=[]}
+ up.ups=[];try{up.peer&&up.peer.destroy()}catch(e){}
+}
+function startRelayUpstream(){
+ stopRelayUpstream();
+ const m=relayMeta;if(!m)return;
+ const up={peer:null,ups:[],pending:new Map(),cache:new Map(),cursor:0,limit:SCAN_BATCH,timer:null,stopped:false,bad:new Map(),open:false,hostDenied:false,recent:[],recentSet:new Set(),prefetching:0,hits:0,bytesIn:0};
+ relayUp=up;
+ const peer=newPeer();up.peer=peer;
+ peer.on('open',()=>{
+  if(up.open||up.stopped)return;up.open=true;
+  relayScan(up);up.timer=setInterval(()=>relayScan(up),SCAN_EVERY);updateSeedStatus();
+ });
+ peer.on('disconnected',()=>{if(unloading||peer.destroyed||up.stopped)return;setTimeout(()=>{if(!peer.destroyed&&peer.disconnected&&!up.stopped)try{peer.reconnect()}catch(e){}},2000)});
+ peer.on('error',e=>{
+  if(up.stopped)return;
+  if(e.type==='peer-unavailable'){
+   const msg=String(e.message||'');
+   for(const u of [...up.ups])if(u.state==='connecting'&&mentionsId(msg,u.id))relayUpFail(up,u,'not online');
+   return;
+  }
+  if(!up.open)setStatus('seedStatus','Relay upstream error: '+e.type+(e.type==='network'||e.type==='server-error'||e.type==='socket-error'?' (cannot reach the signaling server — check the internet connection)':''),'error');
+ });
+}
+function relayLaneSend(lane,msg){try{if(lane.c.open){lane.c.send(msg);return true}}catch(e){}return false}
+function relayNewLane(up,u,primary){
+ const m=relayMeta;if(!m||up.stopped||!up.peer)return null;
+ let c;
+ try{c=up.peer.connect(u.id,{reliable:true,serialization:'binary'})}catch(e){return null}
+ const lane={c,primary,idx:new Set(),header:null,created:performance.now()};
+ u.lanes.push(lane);
+ c.on('open',()=>{
+  try{
+   if(u.host&&m.token)c.send({type:'auth',token:m.token});
+   if(primary)c.send({type:'info',from:'relay'});
+   else relayDrain(up);
+  }catch(e){primary?relayUpFail(up,u,'send failed'):relayDropLane(up,u,lane)}
+ });
+ c.on('data',d=>{relayUpData(up,u,lane,d)});
+ c.on('close',()=>{primary?relayUpFail(up,u,'disconnected'):relayDropLane(up,u,lane)});
+ c.on('error',()=>{primary?relayUpFail(up,u,'connection error'):relayDropLane(up,u,lane)});
+ return lane;
+}
+function relayConnect(up,id,isHost){
+ const m=relayMeta;if(!m||up.stopped||!up.peer)return;
+ if(up.ups.some(u=>u.id===id))return;
+ const u={id,host:!!isHost,lanes:[],laneTries:0,state:'connecting',inflight:new Set(),bytes:0,fails:0,role:null,timer:null,note:'',rate:0,rtAt:0,rtBytes:0};
+ up.ups.push(u);
+ u.timer=setTimeout(()=>relayUpFail(up,u,'no response'),CONNECT_TIMEOUT);
+ if(!relayNewLane(up,u,true))relayUpFail(up,u,'could not connect');
+}
+function relayDropLane(up,u,lane){
+ const k=u.lanes.indexOf(lane);if(k<0)return;
+ u.lanes.splice(k,1);
+ try{lane.c.close()}catch(e){}
+ for(const i of [...lane.idx]){
+  lane.idx.delete(i);u.inflight.delete(i);
+  const p=up.pending.get(i);
+  if(p&&p.u===u){p.u=null;clearTimeout(p.timer);relayAssign(up,i,p)}
+ }
+}
+/* extra data connections to the same source (like the receiver's lanes): one connection is limited by its own round trips */
+function relaySyncLanes(up,u){
+ if(up.stopped||u.state!=='ready')return;
+ const want=relayWantedLanes(),now=performance.now();
+ for(const l of [...u.lanes])if(!l.primary&&!l.c.open&&now-l.created>CONNECT_TIMEOUT)relayDropLane(up,u,l);
+ while(u.lanes.length<want&&u.laneTries<8){u.laneTries++;if(!relayNewLane(up,u,false))break}
+ while(u.lanes.length>want){const l=[...u.lanes].reverse().find(x=>!x.primary);if(!l)break;relayDropLane(up,u,l)}
+}
+function relayScan(up){
+ const m=relayMeta;if(!m||up.stopped||!up.open)return;
+ up.ups=up.ups.filter(u=>u.state!=='dead'||(u.host&&up.hostDenied));
+ for(const u of up.ups)relaySyncLanes(up,u);
+ if(m.main&&!up.hostDenied&&!up.ups.some(u=>u.host))relayConnect(up,m.main,true);
+ const alive=up.ups.filter(u=>!u.host&&(u.state==='ready'||u.state==='connecting')).length;
+ if(alive>=RELAY_MAX_SEEDS)return;
+ const end=Math.min(up.cursor+SCAN_BATCH,up.limit);
+ for(let i=up.cursor;i<end;i++){
+  const id=seedIdFor(m.fp,i);
+  if(relayIsBad(up,id)||seedInsts.some(x=>x.id===id))continue;
+  relayConnect(up,id,false);
+ }
+ if(end>=up.limit){up.cursor=0;up.limit+=SCAN_BATCH}else up.cursor=end;
+}
+function relayUpFail(up,u,why,permanent){
+ if(u.state==='dead')return;
+ clearTimeout(u.timer);u.state='dead';u.note=why;
+ for(const l of [...u.lanes])try{l.c.close()}catch(e){}
+ u.lanes=[];
+ if(permanent){if(u.host)up.hostDenied=true;else up.bad.set(u.id,Infinity)}
+ else if(!u.host&&why!=='disconnected'&&why!=='not online')up.bad.set(u.id,Date.now()+120000);
+ for(const i of [...u.inflight]){
+  u.inflight.delete(i);
+  const p=up.pending.get(i);
+  if(p&&p.u===u){p.u=null;clearTimeout(p.timer);relayAssign(up,i,p)}
+ }
+ if(!up.stopped)updateSeedStatus();
+}
+function relaySettle(up,index,val,isErr){
+ const p=up.pending.get(index);if(!p)return;
+ up.pending.delete(index);clearTimeout(p.timer);clearTimeout(p.dl);
+ if(p.prefetch)up.prefetching=Math.max(0,up.prefetching-1);
+ if(p.u){p.u.inflight.delete(index);for(const l of p.u.lanes)l.idx.delete(index)}
+ for(const w of p.waiters)isErr?w.rej(val):w.res(val);
+}
+function relayLaneOf(u){
+ let best=null;
+ for(const l of u.lanes)if(l.c.open&&(!best||l.idx.size<best.idx.size))best=l;
+ return best;
+}
+function relayAssign(up,index,p){
+ if(up.stopped||up.pending.get(index)!==p)return;
+ if(p.tries>=3){relaySettle(up,index,new Error('upstream failed'),true);return}
+ let c=up.ups.filter(u=>u.state==='ready'&&!p.tried.has(u)&&relayLaneOf(u));
+ if(!c.length)c=up.ups.filter(u=>u.state==='ready'&&relayLaneOf(u));
+ if(!c.length){p.u=null;return} /* wait: relayDrain assigns it when an upstream becomes ready */
+ /* full seeds first; the host fills the gaps (or takes over when the seeds are saturated).
+    Within a group the pick is the source expected to answer soonest: queue length / measured speed. */
+ const cap=u=>RELAY_LANE_DEPTH*Math.max(1,u.lanes.filter(l=>l.c.open).length);
+ let pool=c.filter(u=>!u.host&&u.inflight.size<cap(u));
+ if(!pool.length)pool=c.filter(u=>u.inflight.size<cap(u));
+ if(!pool.length)pool=c;
+ const eta=u=>(u.inflight.size+1)/Math.max(u.rate,150000);
+ pool.sort((x,y)=>eta(x)-eta(y));
+ const u=pool[0],lane=relayLaneOf(u);
+ if(!lane||!relayLaneSend(lane,{type:'get',index})){
+  if(lane&&lane.primary)relayUpFail(up,u,'send failed');else if(lane)relayDropLane(up,u,lane);
+  relayAssign(up,index,p);return;
+ }
+ p.u=u;p.tried.add(u);p.tries++;u.inflight.add(index);lane.idx.add(index);
+ clearTimeout(p.timer);
+ p.timer=setTimeout(()=>{
+  if(p.u!==u||up.pending.get(index)!==p)return;
+  u.inflight.delete(index);for(const l of u.lanes)l.idx.delete(index);
+  u.fails++;p.u=null;
+  const stalled=u.fails>=3;
+  relayAssign(up,index,p);
+  if(stalled)relayUpFail(up,u,'stalled');
+ },RELAY_TRY_MS);
+}
+function relayDrain(up){for(const [i,p] of [...up.pending])if(!p.u)relayAssign(up,i,p)}
+/* read-ahead: a receiver that reads in order (segmented downloads walk several stripes) will want index+1 next */
+function relayPrefetch(up,index){
+ if(!$('relayPrefetch').checked||!relayMeta)return;
+ const total=Math.ceil(relayMeta.size/chunkBytes);
+ if(!(up.recentSet.has(index-1)||up.recentSet.has(index-2)))return;
+ for(let k=1;k<=RELAY_PF&&up.prefetching<RELAY_PF_MAX;k++){
+  const j=index+k;
+  if(j>=total||up.cache.has(j)||up.pending.has(j))continue;
+  if(!up.ups.some(u=>u.state==='ready'))return;
+  const p={waiters:[],tries:0,u:null,timer:null,tried:new Set(),dl:null,prefetch:true};
+  p.dl=setTimeout(()=>relaySettle(up,j,new Error('prefetch timed out'),true),RELAY_DEADLINE_MS);
+  up.pending.set(j,p);up.prefetching++;
+  relayAssign(up,j,p);
+ }
+}
+function relayFetch(index){
+ const up=relayUp;
+ if(!up||up.stopped)return Promise.reject(new Error('relay stopped'));
+ if(!up.recentSet.has(index)){up.recent.push(index);up.recentSet.add(index);if(up.recent.length>RELAY_RECENT)up.recentSet.delete(up.recent.shift())}
+ const hit=up.cache.get(index);
+ if(hit){up.hits++;up.cache.delete(index);up.cache.set(index,hit);relayPrefetch(up,index);return Promise.resolve(hit)}
+ return new Promise((res,rej)=>{
+  let p=up.pending.get(index);
+  if(!p){
+   p={waiters:[],tries:0,u:null,timer:null,tried:new Set(),dl:null,prefetch:false};
+   p.dl=setTimeout(()=>relaySettle(up,index,new Error('no upstream available'),true),RELAY_DEADLINE_MS);
+   up.pending.set(index,p);
+  }else if(p.prefetch){p.prefetch=false;up.prefetching=Math.max(0,up.prefetching-1);up.hits++}
+  p.waiters.push({res,rej});
+  if(!p.u)relayAssign(up,index,p);
+  relayPrefetch(up,index);
+ });
+}
+function relayChunkBad(up,u,lane,index){
+ u.fails++;
+ const p=Number.isInteger(index)?up.pending.get(index):null;
+ if(Number.isInteger(index)){u.inflight.delete(index);lane&&lane.idx.delete(index)}
+ if(p&&p.u===u){p.u=null;clearTimeout(p.timer);relayAssign(up,index,p)}
+ if(u.fails>=3)relayUpFail(up,u,'sends bad data');
+}
+async function relayUpData(up,u,lane,d){
+ const m=relayMeta;if(!m||up.stopped||u.state==='dead'||!d||typeof d!=='object')return;
+ const isBin=d instanceof ArrayBuffer||ArrayBuffer.isView(d)||d instanceof Blob;
+ if(!isBin){
+  if(d.type==='auth-required'||(d.type==='err'&&/password/i.test(d.msg||''))){
+   if(lane.primary)relayUpFail(up,u,u.host?'host needs the password: use the unlocked .gurber':'access denied',true);else relayDropLane(up,u,lane);
+   return;
+  }
+  if(d.type==='info'){
+   if(u.state!=='connecting'||!lane.primary)return;
+   if(d.fp!==m.fp||d.size!==m.size||d.role==='relay'){relayUpFail(up,u,d.role==='relay'?'is a relay':'has a different file',true);return}
+   clearTimeout(u.timer);u.state='ready';u.role=d.role;u.fails=0;
+   relaySyncLanes(up,u);
+   updateSeedStatus();relayDrain(up);return;
+  }
+  if(d.type==='chunk-header'){lane.header=d;return}
+  if(d.type==='err'){if(Number.isInteger(d.index)&&d.index>=0)relayChunkBad(up,u,lane,d.index);return}
+  return;
+ }
+ const h=lane.header;lane.header=null;if(!h)return;
+ let buf;
+ try{
+  if(d instanceof ArrayBuffer)buf=d;
+  else if(ArrayBuffer.isView(d))buf=d.buffer.slice(d.byteOffset,d.byteOffset+d.byteLength);
+  else buf=await d.arrayBuffer();
+ }catch(e){relayChunkBad(up,u,lane,h.index);return}
+ const expect=Number.isInteger(h.index)&&h.index>=0?Math.min(chunkBytes,m.size-h.index*chunkBytes):-1;
+ if(up.stopped||u.state==='dead')return;
+ if(expect<=0&&m.size>0||buf.byteLength!==h.size||buf.byteLength!==expect){relayChunkBad(up,u,lane,h.index);return}
+ u.fails=0;u.bytes+=buf.byteLength;up.bytesIn+=buf.byteLength;u.inflight.delete(h.index);lane.idx.delete(h.index);
+ const now=performance.now();
+ if(!u.rtAt){u.rtAt=now;u.rtBytes=u.bytes}
+ else if(now-u.rtAt>=500){const v=(u.bytes-u.rtBytes)/((now-u.rtAt)/1000);u.rate=u.rate?u.rate*.5+v*.5:v;u.rtAt=now;u.rtBytes=u.bytes}
+ if(!up.pending.has(h.index))return; /* late duplicate */
+ up.cache.set(h.index,buf);
+ while(up.cache.size>RELAY_CACHE)up.cache.delete(up.cache.keys().next().value);
+ relaySettle(up,h.index,buf,false);
+}
+function relayUpSummary(){
+ const up=relayUp,m=relayMeta;if(!up||!m)return '';
+ const seeds=up.ups.filter(u=>!u.host&&u.state==='ready');
+ const host=up.ups.find(u=>u.host);
+ const hostTxt=!m.main?'none in this .gurber':(host?(host.state==='ready'?'online':(host.state==='connecting'?'connecting…':'offline'+(up.hostDenied?' ('+host.note+')':''))):'connecting…');
+ const lanes=up.ups.filter(u=>u.state==='ready').reduce((n,u)=>n+u.lanes.filter(l=>l.c.open).length,0);
+ const rate=up.ups.reduce((n,u)=>n+(u.state==='ready'?u.rate:0),0);
+ let t=`Upstream: ${seeds.length} full seed${seeds.length===1?'':'s'} online · host ${hostTxt}`;
+ if(lanes)t+=`\n${lanes} upstream lane${lanes===1?'':'s'} · ${fmt(rate)} in · ${formatBytes(up.bytesIn)} fetched · ${up.hits} cache/read-ahead hit${up.hits===1?'':'s'}`;
+ if(up.open&&!seeds.length&&!(host&&host.state==='ready'))t+='\nNo host or full seed is reachable yet. Receivers can’t connect to this relay until one comes online (still scanning).';
+ return t;
+}
+function acceptRelayGurber(d){
+ if(!validFp(d.fp)||!Number.isInteger(d.size)||d.size<0){setStatus('seedStatus','This .gurber has no file fingerprint or size (older format), so it can’t be used as a relay seed.','error');return}
+ relayMeta={name:(typeof d.name==='string'&&d.name)?d.name:'file',size:d.size,mime:(typeof d.mime==='string'&&d.mime)?d.mime:'application/octet-stream',fp:d.fp.toLowerCase(),main:(typeof d.main==='string'&&d.main)?d.main:null,token:(typeof d.token==='string'&&d.token)?d.token:null};
+ pubNote(d);
+ relayMeta.desc=pubCleanDesc(d.desc);relayMeta.msg=cleanMsg(d.msg);relayMeta.thumb=thumbOk(d.thumb)?d.thumb:'';
+ seedFile=null;
+ $('btnStartSeed').disabled=false;
+ setStatus('seedStatus',`Relay seed ready: ${relayMeta.name} · ${(relayMeta.size/1048576).toFixed(2)} MB\nNo file needed. This device will fetch chunks from the host or full seeds and pass them to receivers.`+(relayMeta.main?'':'\nThis .gurber names no host, so it will only use full seeds.'));
+}
+$('seedFileInput').addEventListener('change',async e=>{
+ const f=e.target.files[0]||null;
+ if(seedInsts.length){e.target.value='';setStatus('seedStatus','Stop seeding before choosing a different file.','error');return}
+ seedFile=null;relayMeta=null;pendingSeedEnv=null;$('seedGurberUnlock').classList.add('hidden');$('btnStartSeed').disabled=true;releaseKept();
+ if(!f){setStatus('seedStatus','Choose the full file or a .gurber file to start seeding.');return}
+ if(/\.gurber$/i.test(f.name)){
+  let d;
+  try{if(f.size>1048576)throw 0;d=JSON.parse(await f.text());if(!d||d.format!=='gurber')throw 0}
+  catch(err){setStatus('seedStatus','That is not a valid .gurber file.','error');return}
+  if(d.v===2){pendingSeedEnv=d;$('seedGurberPw').value='';$('seedGurberUnlock').classList.remove('hidden');setStatus('seedStatus','This .gurber is password-protected. Enter the password to use it as a relay seed.');$('seedGurberPw').focus();return}
+  acceptRelayGurber(d);return;
+ }
+ seedFile=f;$('btnStartSeed').disabled=false;
+ setStatus('seedStatus',`Full seed ready: ${f.name} · ${(f.size/1048576).toFixed(2)} MB`);
+});
+$('btnSeedUnlock').addEventListener('click',async()=>{
+ if(!pendingSeedEnv)return;
+ const pw=$('seedGurberPw').value;
+ if(!pw){setStatus('seedStatus','Enter the password.','error');return}
+ if(!(window.crypto&&crypto.subtle)){setStatus('seedStatus','Decryption needs a secure page (https:// or a local file).','error');return}
+ $('btnSeedUnlock').disabled=true;
+ setStatus('seedStatus','Unlocking… the key derivation is deliberately slow and can take several seconds.');
+ await new Promise(r=>setTimeout(r,30));
+ let d=null,why='';
+ try{d=await openGurber(pendingSeedEnv,pw);if(!gurberOk(d))throw new Error('format')}catch(err){why=err.message}
+ $('btnSeedUnlock').disabled=false;
+ if(!d){setStatus('seedStatus',why==='format'?'That is not a valid .gurber file.':'Wrong password, or this .gurber file was changed.','error');return}
+ pendingSeedEnv=null;$('seedGurberPw').value='';$('seedGurberUnlock').classList.add('hidden');
+ acceptRelayGurber(d);
+});
+$('seedGurberPw').addEventListener('keydown',e=>{if(e.key==='Enter')$('btnSeedUnlock').click()});
+/* ---------- multi seed: one device, 1-10 independent seeds ---------- */
+const seedInsts=[];
+const clampSeedN=v=>Math.max(1,Math.min(50,Math.round(Number(v))||1));
+function updateSeedStatus(type){
+ const n=seedInsts.length,on=seedInsts.filter(i=>i.online).length,failed=seedInsts.filter(i=>i.failed).length;
+ const isRelay=!seedFile&&!!relayMeta;
+ const first=seedInsts.find(i=>i.online&&i.id);
+ if(first){$('seedCode').textContent='gurber-seed:'+first.id;$('seedCodeSection').classList.remove('hidden');if(seedFp){$('seedShareCode').textContent='gurber:@'+seedFp;$('seedShareSection').classList.remove('hidden')}}
+ let m=on?`${on} of ${n} ${isRelay?'relay seed':'seed'}${n===1?'':'s'} online. Receivers using auto-find will pick them up by themselves. Keep this page open.`:(isRelay?'Starting relay seeds…':'Starting seeds…');
+ if(isRelay&&seedInsts.length)m+='\n'+relayUpSummary();
+ if(failed)m+=`\n${failed} seed connection${failed===1?'':'s'} failed. Check the signaling connection and try again.`;
+ setStatus('seedStatus',m,on?'success':(type||''));
+}
+function downloadSeedGurber(){
+ const src=seedFile?{name:seedFile.name,size:seedFile.size,mime:seedFile.type||'application/octet-stream'}:relayMeta;
+ if(!src||!seedFp)return;
+ const data={format:'gurber',v:1,name:src.name,size:src.size,mime:src.mime,fp:seedFp,main:null};
+ if(src.desc)data.desc=src.desc;if(src.msg)data.msg=src.msg;if(src.thumb)data.thumb=src.thumb;
+ const a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));
+ a.download=src.name+'.gurber';
+ document.body.appendChild(a);a.click();a.remove();
+ setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+ setStatus('seedStatus','Saved '+a.download+'. It works for as long as any seed of this file is online.','success');
+}
+function stopSeeding(){
+ while(seedInsts.length){const i=seedInsts.pop();i.stopped=true;i.online=false;try{i.peer&&i.peer.destroy()}catch(e){}}
+ stopRelayUpstream();
+ seedReceivers=0;updateSeedUploadMeter();
+ $('seedCodeSection').classList.add('hidden');$('seedShareSection').classList.add('hidden');$('btnStopSeed').classList.add('hidden');$('btnStartSeed').disabled=!(seedFile||relayMeta);
+ if(seedFp&&String(seedFp).toLowerCase()!==pubOwnFp)pubUnhost(String(seedFp).toLowerCase());
+ if(keptSegs.length){if(disk){segNames=keptSegs.concat(segNames);keptSegs=[];keptRoot=null}else releaseKept()}
+ setStatus('seedStatus','Seeding stopped.');
+}
+function startSeedInst(inst,slot,attempt=0){
+ if(inst.stopped)return;
+ const peer=newPeer(inst.id||seedIdFor(seedFp,slot));
+ inst.peer=peer;
+ installSource(peer,()=>seedFile,'seedStatus',true,seedFile?null:relayApi);
+ peer.on('open',id=>{inst.id=id;inst.online=true;inst.failed=false;updateSeedStatus();holdAwake()});
+ peer.on('disconnected',()=>{
+  if(unloading||peer.destroyed||inst.stopped||peer.__retired)return;
+  inst.online=false;updateSeedStatus();
+  setTimeout(()=>{if(!peer.destroyed&&peer.disconnected&&!inst.stopped&&!peer.__retired)try{peer.reconnect()}catch(e){}},2000);
+ });
+ peer.on('error',e=>{
+  if(inst.stopped||peer.__retired)return;
+  if(e.type==='unavailable-id'){
+   peer.__retired=true;try{peer.destroy()}catch(x){}
+   if(inst.id){ /* our own id is still held by the server for a moment: retry the same id */
+    if(attempt<30)setTimeout(()=>startSeedInst(inst,slot,attempt+1),3000);
+    return;
+   }
+   inst.tried++;
+   startSeedInst(inst,slot+1); /* occupied ID: keep searching upward; there is no fixed slot ceiling */
+   return;
+  }
+  if(!inst.id){
+   peer.__retired=true;try{peer.destroy()}catch(x){}
+   inst.failed=true;
+   setStatus('seedStatus','Peer error: '+e.type+(e.type==='network'||e.type==='server-error'||e.type==='socket-error'?' (cannot reach the signaling server — check the internet connection)':''),'error');
+   seedIdleCheck();
+  }
+ });
+ peer.on('close',()=>{
+  if(unloading||peer.__retired||inst.stopped||!inst.id||attempt>=30)return;
+  inst.online=false;updateSeedStatus();
+  setTimeout(()=>startSeedInst(inst,slot,attempt+1),3000);
+ });
+}
+function seedIdleCheck(){
+ if(seedInsts.length&&seedInsts.every(i=>i.failed)){
+  const msg=$('seedStatus').textContent;stopSeeding();setStatus('seedStatus',msg||'Could not start any seed.','error');
+ }
+}
+function setSeedCount(n){
+ while(seedInsts.length<n){
+  const inst={id:null,peer:null,online:false,failed:false,stopped:false,tried:0};
+  seedInsts.push(inst);
+  const k=seedInsts.length-1;
+  setTimeout(()=>startSeedInst(inst,k),Math.min(k,49)*250); /* each instance starts at a unique slot; collisions advance automatically */
+ }
+ while(seedInsts.length>n){const i=seedInsts.pop();i.stopped=true;i.online=false;try{i.peer&&i.peer.destroy()}catch(e){}}
+ updateSeedStatus();
+}
+async function startSeeding(){
+ if((!seedFile&&!relayMeta)||seedInsts.length)return;
+ if(typeof Peer==='undefined'){setStatus('seedStatus','PeerJS did not load. Check your internet connection, reload the page, and try again.','error');return}
+ $('btnStartSeed').disabled=true;
+ if(seedFile){
+  setStatus('seedStatus','Checking file…');
+  if(!await checkReadable(seedFile)){setStatus('seedStatus','Cannot read this file. On Android, pick a copy stored on the tablet (not a cloud-only Drive/Photos file) and try again.','error');$('btnStartSeed').disabled=false;return}
+  seedFp=await fingerprint(seedFile);
+ }else{
+  seedFp=relayMeta.fp;
+  startRelayUpstream();
+ }
+ seedUploadedBytes=0;seedChunksServed=0;seedReceivers=0;updateSeedUploadMeter();
+ pubSeedHook();
+ setStatus('seedStatus','Creating seeds…');
+ $('btnStopSeed').classList.remove('hidden');
+ setSeedCount(clampSeedN($('multiSeedN').value));
+}
+$('btnStartSeed').addEventListener('click',startSeeding);
+function releaseKept(){
+ const names=keptSegs,root=keptRoot;keptSegs=[];keptRoot=null;
+ if(root)for(const n of names)root.removeEntry(n).catch(()=>{});
+}
+async function keepSeeding(auto){
+ const note=t=>{$('keepSeedNote').textContent=t};
+ if(!finishedBlob||!meta)return;
+ if(typeof Peer==='undefined'){note('PeerJS did not load, so seeding is not possible.');return}
+ if(seedInsts.length){
+  if(seedFile&&seedFp===meta.fp){note('This device is already seeding this file.');return}
+  note('This device is already seeding something else. Stop it in the Seed tab first, then press the button again.');return;
+ }
+ const file=new File([finishedBlob],meta.name||'file',{type:meta.mime||'application/octet-stream'});
+ const fp=await fingerprint(file);
+ if(meta.fp&&fp!==meta.fp){note('The downloaded file does not match the expected fingerprint, so it will not be seeded.');return}
+ releaseKept();
+ /* the finished file is read straight from the temp files in the browser’s private storage: stop the receiver cleanup from deleting them while we seed */
+ keptSegs=segNames.slice();keptRoot=disk?disk.root:null;segNames=[];
+ seedFile=file;relayMeta=null;pendingSeedEnv=null;$('seedGurberUnlock').classList.add('hidden');
+ $('btnStartSeed').disabled=false;
+ setStatus('seedStatus',`Full seed ready: ${file.name} · ${(file.size/1048576).toFixed(2)} MB (from your finished download)`);
+ if(!auto)switchTab('seed');
+ await startSeeding();
+ note(seedInsts.length?'Now seeding this file. Find the seed code in the Seed tab. Keep this page open.':'Could not start seeding. See the Seed tab.');
+}
+$('btnKeepSeeding').addEventListener('click',()=>keepSeeding(false));
+$('btnStopSeed').addEventListener('click',stopSeeding);
+$('relayLanes').addEventListener('change',()=>{const up=relayUp;if(up)for(const u of up.ups)relaySyncLanes(up,u)});
+setInterval(()=>{if(relayUp&&seedInsts.length)updateSeedStatus()},3000);
+$('multiSeedN').addEventListener('change',()=>{const n=clampSeedN($('multiSeedN').value);$('multiSeedN').value=n;if(seedInsts.length)setSeedCount(n)});
+
+/* ---------- RAM buffer -> disk ----------
+   Incoming chunks collect in RAM. Every time the RAM buffer (see ramLimitBytes) is full they are written to disk at
+   their final position and freed from RAM. Disk = the browser's private file system (OPFS), so no
+   permission prompt is needed. If the browser has no OPFS, or a write fails, it falls back to RAM only. */
+/* RAM buffer size. Auto mode aims for ~10 seconds of download per flush (so a fast link isn't flushing
+   constantly and a slow one doesn't hold data needlessly), never more than a cap that depends on how much
+   memory the device has (8% of RAM; navigator.deviceMemory is 0.25–8 GB and absent on Firefox/Safari). */
+function memCapMB(){
+ const gb=navigator.deviceMemory,mobile=/Android|iPhone|iPad|Mobi/i.test(navigator.userAgent);
+ const mb=gb?gb*1024*0.08:(mobile?96:256);
+ return Math.max(32,Math.min(512,Math.round(mb)));
+}
+function ramLimitBytes(){
+ const v=$('ramSetting').value;
+ if(v!=='auto')return Number(v)*1048576;
+ const cap=memCapMB();
+ const mb=rate>0?Math.min(cap,Math.max(32,rate*10/1048576)):Math.max(32,cap/2);
+ return Math.round(mb)*1048576;
+}
+function updateRamNote(){
+ const v=$('ramSetting').value;
+ ($('ramNote')||{}).textContent=v==='auto'?`Auto: about 10 seconds of download, between 32 MB and ${memCapMB()} MB for this device. Currently ${(ramLimitBytes()/1048576).toFixed(0)} MB.`:`Fixed at ${v} MB. Make sure this device has the memory for it.`;
+}
+$('ramSetting').addEventListener('change',()=>{updateRamNote();if(pendingBytes>=ramLimitBytes()&&disk&&!diskFailed)queueFlush()});
+$('cpuWorkerSetting').addEventListener('change',()=>{updateCpuWorkerNote();if(receiverPeer&&!completed)startCpuWorkers()});
+let disk=null,diskReady=Promise.resolve(),diskFailed=false,pending=new Set(),pendingBytes=0,diskBytes=0,flushChain=Promise.resolve(),flushQueued=false,saveUrl=null;
+/* Each flush writes the buffered chunks into one or more SEGMENT files (up to 64 MB each) in the browser's private
+   file system. Segments are closed right after writing, so every chunk stays READABLE: that is what lets this
+   device retain downloaded chunks on disk, and the final file is assembled from segment
+   slices without loading anything back into memory. */
+let segFiles=[],segNames=[],segCount=0,segOf=new Int32Array(0),segOff=new Uint32Array(0),sessionId=0;
+const SEG_BYTES=64*1048576;
+const chunkLen=i=>Math.min(chunkBytes,meta.size-i*chunkBytes);
+/* Every download holds a Web Lock named after its session for as long as the page lives, so a temp file whose
+   session holds no lock belongs to a page that was closed (or crashed) and can be deleted. This removes leftovers
+   of finished-but-unsaved and abandoned downloads at once, instead of waiting a day. */
+function holdSessionLock(id){
+ try{if(navigator.locks&&navigator.locks.request)navigator.locks.request('gurber-sess-'+id,()=>new Promise(()=>{})).catch(()=>{})}catch(e){}
+}
+async function purgeOldTemp(){
+ try{
+  if(!navigator.storage||!navigator.storage.getDirectory)return;
+  const root=await navigator.storage.getDirectory();
+  let held=null;
+  try{if(navigator.locks&&navigator.locks.query){const q=await navigator.locks.query();held=new Set((q.held||[]).map(l=>l.name))}}catch(e){held=null}
+  const dead=[];
+  for await(const [name] of root.entries()){
+   const m=/^gurber-(\d+)(?:-\d+)?\.(?:part|seg)$/.exec(name);
+   if(!m)continue;
+   const age=Date.now()-Number(m[1]);
+   if(held?(!held.has('gurber-sess-'+m[1])&&age>15000):age>864e5)dead.push(name);
+  }
+  for(const n of dead)try{await root.removeEntry(n)}catch(e){}
+ }catch(e){}
+}
+async function initDisk(){
+ try{
+  if(!navigator.storage||!navigator.storage.getDirectory)return;
+  if(typeof FileSystemFileHandle==='undefined'||!FileSystemFileHandle.prototype.createWritable)return;
+  disk={root:await navigator.storage.getDirectory()};
+  sessionId=Date.now();holdSessionLock(sessionId);segFiles=[];segNames=[];segCount=0;
+  segOf=new Int32Array(totalChunks).fill(-1);segOff=new Uint32Array(totalChunks);
+ }catch(e){disk=null}
+}
+function resetDiskState(){pending=new Set();pendingBytes=0;diskBytes=0;diskFailed=false;flushQueued=false;flushChain=Promise.resolve();diskReady=Promise.resolve();segFiles=[];segNames=[];segCount=0}
+async function cleanupDisk(){
+ const d=disk,names=segNames.slice();disk=null;
+ if(saveUrl){try{URL.revokeObjectURL(saveUrl)}catch(e){}saveUrl=null}
+ if(!d)return;
+ for(const n of names)try{await d.root.removeEntry(n)}catch(e){}
+}
+async function doFlush(){
+ await diskReady;
+ if(!disk||diskFailed||!pending.size)return;
+ const idx=[...pending].sort((a,b)=>a-b);let k=0;
+ try{
+  while(k<idx.length){
+   let j=k,bytes=0;
+   while(j<idx.length&&(bytes===0||bytes+chunkLen(idx[j])<=SEG_BYTES)){bytes+=chunkLen(idx[j]);j++}
+   const group=idx.slice(k,j);
+   const sn=segCount++,name='gurber-'+sessionId+'-'+sn+'.seg';
+   segNames.push(name);
+   const handle=await disk.root.getFileHandle(name,{create:true});
+   const w=await handle.createWritable();
+   await w.write(new Blob(group.map(i=>parts[i])));
+   await w.close();
+   segFiles[sn]=await handle.getFile();
+   let off=0;
+   for(const i of group){const n=chunkLen(i);segOf[i]=sn;segOff[i]=off;off+=n;pendingBytes-=n;pending.delete(i);parts[i]=1}
+   diskBytes+=bytes;k=j;
+  }
+ }catch(e){
+  diskFailed=true;
+  renderReceiveStatus('Disk write failed ('+(e.name||e.message)+'). Keeping the rest in RAM.','error');
+ }
+}
+function queueFlush(){
+ if(flushQueued)return flushChain;
+ flushQueued=true;
+ flushChain=flushChain.then(()=>{flushQueued=false;return doFlush()});
+ return flushChain;
+}
+/* Final file = every chunk in order: RAM chunks as they are, flushed chunks as lazy slices of their segment file. */
+async function assembleFile(){
+ await queueFlush();await flushChain;
+ const list=new Array(totalChunks);
+ for(let i=0;i<totalChunks;i++){
+  const p=parts[i];
+  list[i]=p===1?segFiles[segOf[i]].slice(segOff[i],segOff[i]+chunkLen(i)):p;
+ }
+ return new Blob(list,{type:meta.mime||'application/octet-stream'});
+}
+
+purgeOldTemp();setInterval(purgeOldTemp,120000);updateRamNote();updateCpuWorkerNote(); /* updateDownloadThreadsNote runs after wantedLanes is initialized below. */
+
+/* ---------- receiver side ---------- */
+function mentionsId(m,id){let k=m.indexOf(id);while(k>=0){if(!/[\w-]/.test(m.charAt(k+id.length)||' '))return true;k=m.indexOf(id,k+1)}return false}
+function normalizeCode(v){return v.trim().replace(/^gurber-seed:/,'').replace(/^gurber:/,'').replace(/\s/g,'').split('@')[0]}
+/* a share code is  gurber:<sender id>@<file fingerprint>  (either half may be missing): the fingerprint is what lets seeds be found with no sender online */
+function parseFp(v){const m=String(v).replace(/\s/g,'').match(/@(\d+:[0-9a-f]+)$/i);return m?m[1].toLowerCase():null}
+/* ---- request pipeline: every source keeps SEVERAL chunk requests in flight (stop-and-wait left a slow
+   source idle most of the time, which is why a source barely contributed) ---- */
+function reqAdd(src,i){if(!src.inflight.has(i)){src.inflight.add(i);cnt[i]++}}
+function reqDone(src,i){if(src.inflight.delete(i)){cnt[i]--;if(!parts[i]&&cnt[i]===0&&posOf[i]<frontier)frontier=posOf[i]}for(const l of src.lanes)l.idx.delete(i)}
+function reqClear(src){for(const i of [...src.inflight])reqDone(src,i);clearTimeout(src.watchdog);src.watchdog=null;src.header=null;for(const l of src.lanes)l.header=null}
+function armWatchdog(src){
+ clearTimeout(src.watchdog);src.watchdog=null;
+ if(receiverPaused||!src.inflight.size)return;
+ src.watchdog=setTimeout(()=>{ /* no data at all from this source for a while */
+  if(!src.inflight.size)return;
+  reqClear(src);src.fails++;
+  if(src.fails>=3){src.dead=true;src.state='failed';src.note='stopped responding'}
+  renderReceiveStatus(`${src.label} stalled. Retrying this data from other sources.`);pump();
+ },STALL_TIMEOUT);
+}
+function desiredDownloadThreads(){
+ const v=$('downloadThreads')?.value||'auto';
+ const sc=typeof wantSegs==='function'?wantSegs():1;
+ if(v!=='auto')return Math.max(sc,1,Math.min(192,Number(v)||32));
+ /* Auto scales with the selected lane count, while keeping a conservative ceiling. */
+ return Math.max(sc,16,Math.min(96,wantedLanes()*16));
+}
+function updateDownloadThreadsNote(){
+ const n=desiredDownloadThreads();
+ ($('downloadThreadsNote')||{}).textContent=`Up to ${n} chunk requests in flight across all sources. These are parallel network requests, not CPU cores; actual speed still depends on the sender, connection and network.`;
+}
+function depthFor(src){
+ const ready=sources.filter(s=>s.ready&&!s.dead).length||1;
+ return Math.max(1,Math.ceil(desiredDownloadThreads()/ready));
+}
+$('downloadThreads').addEventListener('change',()=>{updateDownloadThreadsNote();pump()});
+$('segmentSetting').addEventListener('change',()=>{
+ updateDownloadThreadsNote();
+ if(meta&&totalChunks&&!completed){makePerm();frontier=0;paintDlSegs();pump()}
+});
+$('showSegments').addEventListener('change',()=>{if(meta)paintDlSegs()});
+$('laneSetting').addEventListener('change',()=>{updateDownloadThreadsNote();for(const s of sources)syncLanes(s);pump()});
+/* Each downloader fetches chunks in its OWN random order. If everyone downloaded 0,1,2,... they would all hold
+   the same pieces and have nothing to trade; with random orders two downloaders quickly hold different chunks. */
+function wantSegs(){const v=Number($('segmentSetting')&&$('segmentSetting').value)||1;return Math.max(1,Math.min(v,totalChunks||1))}
+const dlSegStart=(k,n,N)=>Math.floor(k*n/N);
+function makePerm(){
+ const n=totalChunks,N=wantSegs();perm=new Uint32Array(n);posOf=new Uint32Array(n);
+ if(N<=1){
+  for(let i=0;i<n;i++)perm[i]=i;
+  for(let i=n-1;i>0;i--){const j=Math.floor(Math.random()*(i+1)),t=perm[i];perm[i]=perm[j];perm[j]=t}
+ }else{
+  /* IDM style: N contiguous segments. The request order walks all segments in turn (one chunk from each,
+     then the next chunk from each), so every segment advances from its own start at the same time. */
+  const ptr=[],end=[];for(let k=0;k<N;k++){ptr[k]=dlSegStart(k,n,N);end[k]=dlSegStart(k+1,n,N)}
+  let p=0;
+  while(p<n)for(let k=0;k<N;k++)if(ptr[k]<end[k])perm[p++]=ptr[k]++;
+ }
+ for(let p=0;p<n;p++)posOf[perm[p]]=p;
+ buildDlSegBar();
+}
+let dlSegEls=[];
+function buildDlSegBar(){
+ const bar=$('segBar');bar.innerHTML='';dlSegEls=[];
+ const N=wantSegs();if(N<=1)return;
+ for(let k=0;k<N;k++){const d=document.createElement('div');d.className='seg';d.title='Segment '+(k+1);const i=document.createElement('i');d.appendChild(i);bar.appendChild(d);dlSegEls.push([d,i])}
+}
+function paintDlSegs(){
+ const N=wantSegs(),show=N>1&&$('showSegments').checked&&dlSegEls.length===N;
+ $('segBar').style.display=show?'flex':'none';$('segCaption').style.display=show?'block':'none';
+ $('receiveProgress').style.display=show?'none':'';
+ if(!show)return;
+ const n=totalChunks;let done=0;
+ for(let k=0;k<N;k++){
+  const a=dlSegStart(k,n,N),b=dlSegStart(k+1,n,N);let c=0;
+  for(let i=a;i<b;i++)if(parts[i])c++;
+  const f=b>a?c/(b-a):1;done+=f>=1?1:0;
+  dlSegEls[k][1].style.width=(f*100)+'%';dlSegEls[k][0].classList.toggle('done',f>=1);
+ }
+ const pct=meta&&meta.size?receivedBytes/meta.size*100:0;
+ $('segCaption').textContent=`${N} segments · ${done} finished · ${pct.toFixed(1)}% overall`;
+}
+function pickChunk(src){
+ while(frontier<totalChunks&&(parts[perm[frontier]]||cnt[perm[frontier]]))frontier++;
+ if(frontier<totalChunks)return perm[frontier];
+ if(src.inflight.size===0){ /* end-game: only chunks in flight elsewhere remain; an idle source doubles up on the latest ones */
+  let best=-1;
+  for(const o of sources)if(o!==src)for(const i of o.inflight)if(!parts[i]&&cnt[i]===1&&i>best)best=i;
+  return best;
+ }
+ return -1;
+}
+
+/* ---------- multi lane receiving: several connections per source ----------
+   lanes[0] is the original connection (it also carries the info handshake). Extra lanes are plain extra
+   data connections to the same peer id; the source answers 'get' on any connection. Every lane keeps its
+   own chunk header and its own set of requested chunks, so a lane that dies or stalls hands its chunks
+   back to be re-requested instead of leaving them stuck. */
+let laneTimer=null;
+const wantedLanes=()=>Math.max(1,Math.min(6,Number($('laneSetting').value)||1));
+updateDownloadThreadsNote();
+function laneCount(src){const n=src.lanes.filter(l=>l.c&&l.c.open&&!l.bad).length;return Math.max(1,n)}
+function pickLane(src){
+ let best=null;
+ for(const l of src.lanes){if(!l.c.open||l.bad)continue;if(!best||l.idx.size<best.idx.size)best=l}
+ if(!best)for(const l of src.lanes)if(l.c.open&&(!best||l.idx.size<best.idx.size))best=l;
+ return best;
+}
+function closeLanes(src){for(const l of src.lanes)try{l.c.close()}catch(e){}src.lanes=[]}
+function dropLane(src,lane,quiet){
+ const k=src.lanes.indexOf(lane);if(k<0)return;
+ src.lanes.splice(k,1);
+ for(const i of [...lane.idx])reqDone(src,i);
+ lane.idx.clear();
+ try{lane.c.close()}catch(e){}
+ if(!quiet&&!completed)pump();
+}
+function openLane(src){
+ let c;
+ try{c=receiverPeer.connect(src.id,{reliable:true,serialization:'binary'})}catch(e){return false}
+ const lane={c,primary:false,idx:new Set(),last:performance.now(),created:performance.now(),header:null,bad:false};
+ src.lanes.push(lane);src.laneTries++;
+ c.on('open',()=>{lane.last=performance.now();src.laneTries=0;try{const am=authMsg(src);if(am)c.send(am)}catch(e){}pump()});
+ c.on('data',d=>{
+  if(!d||typeof d!=='object'||!src.lanes.includes(lane))return;
+  if(src.inflight.size)armWatchdog(src);
+  onLaneData(src,lane,d,d instanceof ArrayBuffer||ArrayBuffer.isView(d)||d instanceof Blob);
+ });
+ c.on('close',()=>dropLane(src,lane));
+ c.on('error',()=>dropLane(src,lane));
+ return true;
+}
+function syncLanes(src){
+ if(!src.ready||src.dead||completed||!receiverPeer||!src.lanes.length)return;
+ const want=wantedLanes();
+ while(src.lanes.length<want&&src.laneTries<8){if(!openLane(src))break}
+ while(src.lanes.length>want){const l=[...src.lanes].reverse().find(x=>!x.primary);if(!l)break;dropLane(src,l,true)}
+}
+function laneWatch(){
+ if(completed||receiverPaused||!receiverPeer)return;
+ const now=performance.now();
+ for(const src of sources){
+  if(!src.ready||src.dead)continue;
+  for(const lane of [...src.lanes]){
+   const stalled=lane.idx.size&&now-lane.last>STALL_TIMEOUT;
+   if(lane.primary){
+    if(stalled&&src.lanes.length>1){for(const i of [...lane.idx])reqDone(src,i);lane.bad=true;lane.last=now}
+   }else if((!lane.c.open&&now-lane.created>CONNECT_TIMEOUT)||stalled)dropLane(src,lane,true);
+  }
+  syncLanes(src);
+ }
+ pump();
+}
+function onLaneData(src,lane,d,isBin){
+ lane.last=performance.now();lane.bad=false;
+     if(!isBin&&d.type==='chunk-header'){lane.header=d;return}
+    if(!isBin&&d.type==='err'){
+     reqDone(src,d.index);lane.header=null;src.fails++;
+     if(src.fails>=3){src.dead=true;src.state='failed';src.note=d.msg||'cannot serve chunks'}
+     renderReceiveStatus(`${src.label}: ${d.msg||'error'}`);pump();return;
+    }
+    if(lane.header&&isBin){
+     const h=lane.header;lane.header=null;
+     const index=h.index;
+     const size=d instanceof Blob?d.size:(d.byteLength??d.length??0);
+     const good=Number.isInteger(index)&&index>=0&&index<totalChunks&&size===h.size&&size===Math.min(chunkBytes,meta.size-index*chunkBytes);
+     if(good){
+      src.fails=0;
+      if(!parts[index]){
+        queueChunkFingerprint(index,d);
+        parts[index]=d;receivedBytes+=size;src.bytes+=size;pending.add(index);pendingBytes+=size;if(pendingBytes>=ramLimitBytes()&&disk&&!diskFailed)queueFlush();
+        const now=performance.now();
+        if(!src.lastRateAt){src.lastRateAt=now;src.lastRateBytes=src.bytes}
+        else if(now-src.lastRateAt>=500){const v=(src.bytes-src.lastRateBytes)/((now-src.lastRateAt)/1000);src.rate=src.rate?src.rate*.45+v*.55:v;src.lastRateAt=now;src.lastRateBytes=src.bytes}
+        rateSample();paint()
+      }
+     }else{src.fails++;if(src.fails>=3){src.dead=true;reqClear(src);src.state='failed';src.note='sends invalid data (wrong file?)'}}
+     if(Number.isInteger(index))reqDone(src,index);
+     armWatchdog(src);
+     if(receivedBytes>=meta.size)finish();else pump();
+    }
+}
+function makeSrc(label,id,auto){const s={auto:!!auto,main:false,kind:'seed',bytes:0,rate:0,lastRateAt:0,lastRateBytes:0,latency:500,connectAt:0,label,id,c:null,ready:false,dead:false,inflight:new Set(),header:null,lanes:[],laneTries:0,watchdog:null,fails:0,state:'waiting',note:'',failNow:null};allSrcs.push(s);if(!auto)sources.push(s);return s}
+function renderReceiveStatus(extra,type){
+ const lines=[];if(extra)lines.push(extra);
+ for(const s of sources){const share=receivedBytes?` · ${formatBytes(s.bytes)} (${(s.bytes/receivedBytes*100).toFixed(0)}%)`:'';lines.push(`${s.label}: ${s.state}${s.note?' — '+s.note:''}${s.bytes?share:''}`)}
+ if(scanTimer)lines.push(`Auto-find: ${sources.filter(s=>s.auto&&s.ready&&!s.dead).length} online seed(s) joined, still scanning…`);
+ if(scanTimer&&!sources.some(s=>s.ready&&!s.dead))lines.push('Waiting for a seed or the sender to come online…');
+ setStatus('receiveStatus',lines.join('\n'),type||'');
+}
+function connectSource(src){
+ return new Promise(resolve=>{
+  let tries=0;
+  const attempt=()=>{
+   if(completed||!receiverPeer)return resolve(false);
+   tries++;closeLanes(src);
+   src.state='connecting';src.note=tries>1?`try ${tries}/${MAX_TRIES}`:'';src.ready=false;src.dead=false;renderReceiveStatus();
+   let c=null,settled=false,timer=null;
+   const fail=why=>{
+    if(settled)return;settled=true;clearTimeout(timer);
+    try{c&&c.close()}catch(e){}
+    if(tries<(src.auto?1:MAX_TRIES)&&!completed&&receiverPeer){src.note=why+' — retrying';renderReceiveStatus();setTimeout(attempt,3000)}
+    else{src.state='failed';src.dead=true;src.note=why;renderReceiveStatus();resolve(false)}
+   };
+   try{c=receiverPeer.connect(src.id,{reliable:true,serialization:'binary'})}catch(e){fail(e.message||'could not connect');return}
+   src.c=c;src.failNow=fail;src.connectAt=performance.now();
+   timer=setTimeout(()=>fail('no response (is its page open and online?)'),CONNECT_TIMEOUT);
+   c.on('open',()=>{src.connectAt=performance.now();try{const am=authMsg(src);if(am)c.send(am);c.send({type:'info'})}catch(e){fail('send failed')}});
+   c.on('error',()=>{if(!settled)fail('connection error');else if(src.c===c&&src.ready){src.ready=false;src.dead=true;reqClear(src);closeLanes(src);src.state='lost';src.note='connection error';pump()}});
+   c.on('close',()=>{
+    if(src.c!==c)return;
+    if(!settled){fail('closed before it was ready');return}
+    if(!src.ready)return;
+    src.ready=false;src.dead=true;reqClear(src);closeLanes(src);src.state='lost';src.note='disconnected';
+    if(!completed&&!receiverPaused){renderReceiveStatus(`${src.label} disconnected. Remaining chunks will use other sources.`);pump()}
+   });
+   c.on('data',d=>{
+    if(!d||typeof d!=='object'||src.c!==c)return;
+    if(src.inflight.size)armWatchdog(src);
+    const isBin=d instanceof ArrayBuffer||ArrayBuffer.isView(d)||d instanceof Blob;
+    if(!isBin&&(d.type==='auth-required'||(d.type==='err'&&/password/i.test(d.msg||'')))){
+     if(!settled){settled=true;clearTimeout(timer);src.state='failed';src.dead=true;src.note='access denied (wrong or missing password)';try{c.close()}catch(e){}renderReceiveStatus();resolve(false)}
+     return;
+    }
+    if(!isBin&&d.type==='info'){
+     if(settled)return;
+     if((meta&&(d.size!==meta.size||(d.fp&&meta.fp&&d.fp!==meta.fp)))||(knownFp&&d.fp&&d.fp!==knownFp)){
+      settled=true;clearTimeout(timer);src.state='failed';src.dead=true;src.note='has a different file than expected';if(src.auto)badIds.add(src.id);
+      try{c.close()}catch(e){}renderReceiveStatus();resolve(false);return;
+     }
+     if(!meta){
+      meta={name:knownName||d.name,size:d.size,mime:d.mime,fp:d.fp||knownFp};
+      totalChunks=Math.ceil(meta.size/chunkBytes);
+      parts=new Array(totalChunks);cnt=new Uint8Array(totalChunks);frontier=0;
+      startCpuWorkers();makePerm();diskReady=initDisk();
+     }
+     settled=true;clearTimeout(timer);
+     if(!sources.includes(src)){sources.push(src);src.label='Auto seed '+(++autoSeedN)}
+     src.ready=true;src.dead=false;src.fails=0;src.state='ready';src.note='';
+     src.lanes=[{c,primary:true,idx:new Set(),last:performance.now(),header:null,bad:false}];src.laneTries=0;syncLanes(src);
+     renderReceiveStatus();resolve(true);pump();return;
+    }
+    const lane=src.lanes.find(l=>l.c===c);if(!lane)return;
+    onLaneData(src,lane,d,isBin);
+   });
+  };
+  attempt();
+ });
+}
+function rateSample(){const now=performance.now();if(!lastRateAt){lastRateAt=now;lastRateBytes=receivedBytes;return}if(now-lastRateAt>=500){const v=(receivedBytes-lastRateBytes)/((now-lastRateAt)/1000);rate=rate?rate*.45+v*.55:v;lastRateAt=now;lastRateBytes=receivedBytes}}
+function paint(){const now=performance.now();if(now-lastPaint<180&&receivedBytes<meta.size)return;lastPaint=now;if(now-lastStatusAt>1000&&!completed){lastStatusAt=now;renderReceiveStatus()}const pct=meta.size?receivedBytes/meta.size*100:100;$('receiveProgress').value=pct;paintDlSegs();const active=sources.filter(s=>s.ready&&!s.dead);
+  const seedN=active.filter(s=>!s.main).length;
+  $('sourceCounts').textContent=`Seeds: ${seedN} · Host: ${active.some(s=>s.main)?1:0}`;
+  $('receiveProgressLabel').textContent=`${(receivedBytes/1048576).toFixed(1)} / ${(meta.size/1048576).toFixed(1)} MB · ${active.length} sources · ${active.reduce((n,s)=>n+laneCount(s),0)} lanes · RAM ${(pendingBytes/1048576).toFixed(0)}/${(ramLimitBytes()/1048576).toFixed(0)} MB`+(disk&&!diskFailed?` · disk ${(diskBytes/1048576).toFixed(0)} MB`:' · no disk (RAM only)');if($('ramSetting').value==='auto')updateRamNote();$('receiveSpeed').textContent=receiverPaused?'Paused':fmt(rate);$('receiveEta').textContent=receiverPaused?'':eta(meta.size-receivedBytes,rate)}
+
+
+function scanSeeds(){
+ if(receiverPaused)return;
+ const scanFp=(meta&&meta.fp)||knownFp;
+ if(completed||!receiverPeer||!scanFp){clearInterval(scanTimer);scanTimer=null;return}
+ allSrcs=allSrcs.filter(s=>!s.auto||sources.includes(s)||s.state==='connecting'||s.state==='waiting');
+ const end=Math.min(seedScanCursor+SCAN_BATCH,seedScanLimit);
+ for(let i=seedScanCursor;i<end;i++){
+  const id=seedIdFor(scanFp,i);
+  if(badIds.has(id)||allSrcs.some(s=>s.id===id&&(s.state==='connecting'||s.state==='waiting'||(s.ready&&!s.dead))))continue;
+  connectSource(makeSrc('Auto seed',id,true)).then(ok=>{if(ok){beginDownload();pump()}});
+ }
+ if(end>=seedScanLimit){seedScanCursor=0;seedScanLimit+=SCAN_BATCH}else seedScanCursor=end;
+}
+
+function beginDownload(){
+ if(dlBegan||!receiverPeer||completed)return;
+ dlBegan=true;const peer=receiverPeer;
+ sourcesReady=true;holdAwake();laneTimer=setInterval(laneWatch,5000);
+ receiveStartTimer=setTimeout(()=>{
+  if(receiverPeer!==peer||completed||receiverPaused)return;
+  receiveDownloadArmed=true;
+  renderReceiveStatus('Downloading in the background…');
+  if(meta&&meta.size===0){finish();return}
+  pump();
+  receiveRevealTimer=setTimeout(()=>{if(receiverPeer===peer&&!completed)revealReceiveProgress()},5000);
+ },5000);
+ renderReceiveStatus('Connected. Spooling up for 5 seconds…');
+}
+function pump(){
+ if(receiverPaused||completed||!meta||!sourcesReady||!receiveDownloadArmed)return;
+ /* seeds are served first when 'prefer seeds' is on, so they fill their (deeper) windows before the main sender takes the rest */
+ const prefer=$('preferSeeds').checked;
+ const score=s=>((s.rate||0)+(100000/(s.latency||500)));
+  const order=[...sources].sort((x,y)=>{
+   if(prefer&&x.main!==y.main)return x.main-y.main;
+   return score(y)-score(x);
+  });
+ let total=0;for(const x of sources)total+=x.inflight.size;
+ for(const src of order){
+  if(!src.ready||src.dead||!src.c||!src.c.open)continue;
+  const depth=depthFor(src);
+  while(src.inflight.size<depth&&total<desiredDownloadThreads()){
+   const index=pickChunk(src);
+   if(index<0)break;
+   const lane=pickLane(src);
+   if(!lane)break;
+   try{lane.c.send({type:'get',index})}
+   catch(e){
+    if(lane.primary&&src.lanes.length<=1){src.dead=true;reqClear(src);src.state='failed';src.note='send failed: '+e.message;renderReceiveStatus()}
+    else if(lane.primary){lane.bad=true}
+    else dropLane(src,lane,true);
+    break;
+   }
+   reqAdd(src,index);lane.idx.add(index);total++;
+  }
+  armWatchdog(src);
+ }
+ if(!completed&&!sources.some(s=>s.ready&&!s.dead)&&!sources.some(s=>s.state==='connecting'||s.state==='waiting'))renderReceiveStatus('No connected sources. Check the codes and keep source devices open.','error');
+}
+async function finish(){
+ if(completed||!meta||receivedBytes<meta.size)return;
+ completed=true;clearReceiveSpoolTimers();revealReceiveProgress();stopCpuWorkers();clearInterval(scanTimer);scanTimer=null;clearInterval(laneTimer);laneTimer=null;
+ for(const src of sources)for(const l of [...src.lanes])if(!l.primary)dropLane(src,l,true);
+ $('receiveSpeed').textContent='Finalizing…';$('receiveEta').textContent='';$('receiveProgress').value=100;
+ renderReceiveStatus('Writing the last '+formatBytes(pendingBytes)+' to disk…');
+ let blob;
+ try{blob=await assembleFile()}
+ catch(e){renderReceiveStatus('Could not finish writing the file: '+(e.message||e.name),'error');return}
+ saveUrl=URL.createObjectURL(blob);const a=$('downloadLink');
+ a.href=saveUrl;a.download=meta.name;a.textContent=`↓ Save ${meta.name} (${(meta.size/1048576).toFixed(2)} MB)`;a.classList.remove('hidden');
+ $('receiveSpeed').textContent='Complete';$('receiveEta').textContent='Done';
+ finishedBlob=blob;$('keepSeedNote').textContent='Turns this device into a full seed for the file you just downloaded, so others can get it from you too. Keep this page open.';$('keepSeedBox').classList.remove('hidden');
+ if($('autoKeepSeeding').checked)keepSeeding(true);
+ const used=sources.filter(s=>s.ready).length;
+ renderReceiveStatus(`Complete. Combined ${used} source${used===1?'':'s'}. Save your file below.`,'success');
+}
+function resetReceiver(){
+ stopCpuWorkers();chunkFingerprints=[];
+ try{if(receiverPeer)receiverPeer.destroy()}catch(e){}
+ for(const s of sources){clearTimeout(s.watchdog);try{s.c&&s.c.close()}catch(e){}closeLanes(s)}
+ clearReceiveSpoolTimers();receiveDownloadArmed=false;receiveProgressVisible=false;$('receiveProgressWrap').style.display='none';
+ clearInterval(laneTimer);laneTimer=null;clearInterval(scanTimer);scanTimer=null;allSrcs=[];badIds.clear();autoSeedN=0;seedScanCursor=0;seedScanLimit=SCAN_BATCH;
+ cleanupDisk();resetDiskState();$('downloadLink').classList.add('hidden');$('keepSeedBox').classList.add('hidden');finishedBlob=null;
+ dlBegan=false;connectBegun=false;receiverPeer=null;sources=[];meta=null;parts=[];receivedBytes=0;totalChunks=0;sourcesReady=false;cnt=new Uint8Array(0);frontier=0;
+ $('btnStartReceive').disabled=false;
+}
+async function startFromGurber(d){
+ pubNote(d);
+ showCard({name:d.name,size:d.size,desc:pubCleanDesc(d.desc),msg:cleanMsg(d.msg),thumb:d.thumb});
+ knownName=(typeof d.name==='string'&&d.name)?d.name:null;
+ if(receiverPeer){setStatus('receiveStatus','A transfer is already running. Finish or reload the page first.','error');return}
+ gurberToken=(typeof d.token==='string'&&d.token)?d.token:null;
+ $('offerInput').value='gurber:'+(typeof d.main==='string'?d.main:'')+(validFp(d.fp)?'@'+d.fp:'');
+ setStatus('receiveStatus','Loaded '+(d.name||'file')+(d.size?' · '+(d.size/1048576).toFixed(2)+' MB':'')+'. Connecting…');
+ $('btnStartReceive').click();
+}
+$('offerInput').addEventListener('input',()=>{gurberToken=null;knownName=null;showCard(null)});
+$('receivePw').addEventListener('keydown',e=>{if(e.key==='Enter')$('btnStartReceive').click()});
+$('gurberFileInput').addEventListener('change',async e=>{
+ const f=e.target.files[0];e.target.value='';
+ pendingEnv=null;$('gurberUnlock').classList.add('hidden');
+ if(!f)return;
+ let d;
+ try{
+  if(f.size>1048576)throw 0;
+  d=JSON.parse(await f.text());
+  if(!d||d.format!=='gurber')throw 0;
+ }catch(err){setStatus('receiveStatus','That is not a valid .gurber file.','error');return}
+ if(d.v===2){
+  pendingEnv=d;$('gurberPw').value='';$('gurberUnlock').classList.remove('hidden');
+  setStatus('receiveStatus','This .gurber is password-protected. Enter the password to unlock it.');
+  $('gurberPw').focus();return;
+ }
+ if(!gurberOk(d)){setStatus('receiveStatus','That is not a valid .gurber file.','error');return}
+ d.token=null;startFromGurber(d);
+});
+$('btnUnlock').addEventListener('click',async()=>{
+ if(!pendingEnv)return;
+ const pw=$('gurberPw').value;
+ if(!pw){setStatus('receiveStatus','Enter the password.','error');return}
+ if(!(window.crypto&&crypto.subtle)){setStatus('receiveStatus','Decryption needs a secure page (https:// or a local file).','error');return}
+ $('btnUnlock').disabled=true;
+ setStatus('receiveStatus','Unlocking… the key derivation is deliberately slow and can take several seconds.');
+ await new Promise(r=>setTimeout(r,30));
+ let d=null,why='';
+ try{d=await openGurber(pendingEnv,pw);if(!gurberOk(d))throw new Error('format')}
+ catch(err){why=err.message}
+ $('btnUnlock').disabled=false;
+ if(!d){setStatus('receiveStatus',why==='format'?'That is not a valid .gurber file.':'Wrong password, or this .gurber file was changed.','error');return}
+ pendingEnv=null;$('gurberPw').value='';$('gurberUnlock').classList.add('hidden');
+ startFromGurber(d);
+});
+$('gurberPw').addEventListener('keydown',e=>{if(e.key==='Enter')$('btnUnlock').click()});
+$('btnStartReceive').addEventListener('click',()=>{
+ if(receiverPeer)return;
+ const rawCode=$('offerInput').value;
+ const main=normalizeCode(rawCode);
+ knownFp=parseFp(rawCode);
+ if(!main&&!knownFp){setStatus('receiveStatus','Enter the sender code first.','error');return}
+ if(!main&&!$('autoSeeds').checked){setStatus('receiveStatus','This code has no main sender. Turn on auto-find so seeds can be used.','error');return}
+ if(typeof Peer==='undefined'){$('btnStartReceive').disabled=false;setStatus('receiveStatus','PeerJS did not load. Check your internet connection, reload the page, and try again.','error');return}
+ const seedIds=[...new Set($('seedInputs').value.split(/[\n,;]+/).map(normalizeCode).filter(Boolean))].filter(x=>x!==main);
+ dlBegan=false;connectBegun=false;
+ $('btnStartReceive').disabled=true;clearReceiveSpoolTimers();receiveDownloadArmed=false;receiveProgressVisible=false;$('receiveProgressWrap').style.display='none';sourcesReady=false;sources=[];allSrcs=[];badIds.clear();autoSeedN=0;seedScanCursor=0;seedScanLimit=SCAN_BATCH;meta=null;parts=[];receivedBytes=0;completed=false;receiverPaused=false;$('receivePause').textContent='Pause transfer';cleanupDisk();resetDiskState();$('downloadLink').classList.add('hidden');$('keepSeedBox').classList.add('hidden');finishedBlob=null;$('sourceCounts').textContent='Seeds: 0';
+ setStatus('receiveStatus','Connecting to sources…');
+ const peer=newPeer();receiverPeer=peer;
+ peer.on('open',async()=>{
+  if(connectBegun)return; /* signaling reconnects fire 'open' again */
+  connectBegun=true;
+  const mainSrc=main?makeSrc('Main sender',main):null;if(mainSrc)mainSrc.main=true;
+  const seedSrcs=seedIds.map((id,i)=>makeSrc(`Seed ${i+1}`,id));
+  const useAuto=$('autoSeeds').checked;
+  renderReceiveStatus();
+  /* the code or .gurber carries the file fingerprint, so seeds are searched for straight away, without waiting for the sender */
+  if(knownFp&&useAuto){scanSeeds();scanTimer=setInterval(scanSeeds,SCAN_EVERY)}
+  /* seeds connect in parallel in the background and join the download the moment they are ready */
+  for(const s of seedSrcs)connectSource(s).then(ok=>{if(ok){beginDownload();pump()}});
+  if(!mainSrc){renderReceiveStatus('No main sender in this code. Looking for online seeds…');return}
+  const mainOk=await connectSource(mainSrc);
+  if(receiverPeer!==peer)return;
+  if(mainOk){
+   beginDownload();
+   if(!scanTimer&&meta&&meta.fp&&useAuto){scanSeeds();scanTimer=setInterval(scanSeeds,SCAN_EVERY)}
+   renderReceiveStatus('Main connection established. Spooling up for 5 seconds…');
+   return;
+  }
+  if(dlBegan)return; /* a seed already started the download, the sender being offline is fine */
+  if(knownFp&&useAuto){renderReceiveStatus('Main sender is offline. Waiting for seeds…');return}
+  const why=mainSrc.note||'could not connect';
+  resetReceiver();setStatus('receiveStatus','Main sender: '+why+'. Check the code and make sure the sender page is open, then try again.','error');
+ });
+ peer.on('disconnected',()=>{if(unloading||peer.destroyed)return;setTimeout(()=>{if(!peer.destroyed&&peer.disconnected)try{peer.reconnect()}catch(e){}},1500)});
+ peer.on('error',e=>{
+  if(e.type==='peer-unavailable'){
+   const m=String(e.message||'');
+   for(const s of allSrcs)if(s.failNow&&s.state==='connecting'&&s.id&&mentionsId(m,s.id))s.failNow('not online (page closed, asleep or wrong code)');
+   return;
+  }
+  if(!sources.length&&!completed){resetReceiver();setStatus('receiveStatus','Receiver error: '+e.type+(e.type==='network'?' (cannot reach the signaling server)':''),'error');return}
+  renderReceiveStatus('Receiver error: '+e.type);
+ });
+});
+/* PAUSE closes every connection. Asking sources to stop is not reliable (older sources ignore it, and data
+   already on the wire keeps arriving for seconds), so pause drops the connections: traffic stops at once, in
+   any source version. Chunks already received are kept. RESUME reconnects to the same sources and
+   re-requests only what is missing. */
+$('receivePause').addEventListener('click',()=>{
+ if(!meta||completed)return;
+ if(!receiverPaused){
+  receiverPaused=true;
+  for(const src of sources){
+   if(!src.ready||src.dead)continue;
+   src.paused=true;src.ready=false; /* ready=false first so the close handlers don't mark it lost */
+   reqClear(src);
+   const c=src.c;closeLanes(src);
+   try{c&&c.close()}catch(e){}
+   src.state='paused';src.note='';
+  }
+  rate=0;$('receiveSpeed').textContent='Paused';$('receiveEta').textContent='';
+  $('receivePause').textContent='Resume transfer';
+  renderReceiveStatus('Paused. All connections are closed and nothing is downloading. Press Resume to reconnect and continue.','success');
+ }else{
+  receiverPaused=false;lastRateAt=0;lastRateBytes=receivedBytes;
+  $('receivePause').textContent='Pause transfer';
+  for(const src of sources.filter(x=>x.paused)){
+   src.paused=false;src.lastRateAt=0;
+   connectSource(src).then(ok=>{if(ok)pump()});
+  }
+  renderReceiveStatus('Resuming… reconnecting to sources.','success');
+  pump();
+ }
+});
+
+/* ---------- public shares: a directory without a server ----------
+   A page with a public share claims one of 16 well-known peer ids (gbr-pub1-0 … gbr-pub1-15) and answers
+   "list" requests with the public shares it holds. The Public tab asks every slot and merges the answers.
+   Seeds of a public file keep it listed too, so it stays visible after the sender closes its page.
+   Private shares never register anywhere: only the code or the .gurber file reaches them. */
+
+/* ---------- description, message and thumbnail carried by a share / .gurber ---------- */
+let shareInfo={desc:'',msg:'',thumb:''},curThumb=null,thumbCustom=null,thumbToken=0;
+const THUMB_RE=/^data:image\/jpeg;base64,[A-Za-z0-9+\/]{20,19900}={0,2}$/;
+const thumbOk=v=>typeof v==='string'&&v.length<=20000&&THUMB_RE.test(v);
+const cleanMsg=v=>typeof v==='string'?v.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]+/g,'').trim().slice(0,500):'';
+function drawThumb(src,w,h){
+ if(!w||!h)return null;
+ const k=Math.min(1,128/Math.max(w,h)),cw=Math.max(1,Math.round(w*k)),ch=Math.max(1,Math.round(h*k));
+ const cv=document.createElement('canvas');cv.width=cw;cv.height=ch;
+ const x=cv.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,cw,ch);x.drawImage(src,0,0,cw,ch);
+ for(const q of [.6,.45,.3]){const u=cv.toDataURL('image/jpeg',q);if(thumbOk(u))return u}
+ return null;
+}
+async function makeThumb(file){
+ if(!file)return null;
+ try{
+  const url=URL.createObjectURL(file);
+  try{
+   if(/^image\//.test(file.type)){
+    const img=new Image();img.src=url;await img.decode();
+    return drawThumb(img,img.naturalWidth,img.naturalHeight);
+   }
+   if(/^video\//.test(file.type)){
+    return await new Promise(res=>{
+     const v=document.createElement('video');v.muted=true;v.preload='metadata';v.playsInline=true;
+     const t=setTimeout(()=>res(null),8000);
+     v.onerror=()=>{clearTimeout(t);res(null)};
+     v.onloadedmetadata=()=>{try{v.currentTime=Math.min(1,(v.duration||2)/2)}catch(e){clearTimeout(t);res(null)}};
+     v.onseeked=()=>{clearTimeout(t);try{res(drawThumb(v,v.videoWidth,v.videoHeight))}catch(e){res(null)}};
+     v.src=url;
+    });
+   }
+  }finally{setTimeout(()=>URL.revokeObjectURL(url),200)}
+ }catch(e){}
+ return null;
+}
+async function refreshThumb(){
+ const my=++thumbToken;
+ let t=thumbCustom;
+ if(!t&&sourceFile)t=await makeThumb(sourceFile);
+ if(my!==thumbToken)return;
+ curThumb=t||null;
+ const im=$('thumbPrev');
+ if(curThumb){im.src=curThumb;im.classList.remove('hidden')}else{im.removeAttribute('src');im.classList.add('hidden')}
+ $('btnThumbClear').classList.toggle('hidden',!thumbCustom);
+}
+$('fileInput').addEventListener('change',refreshThumb);
+$('thumbInput').addEventListener('change',async e=>{
+ const f=e.target.files[0]||null;
+ if(!f){thumbCustom=null;refreshThumb();return}
+ const t=await makeThumb(f);
+ if(!t){e.target.value='';setStatus('sendStatus','Could not read that image. Pick a JPG, PNG or WebP.','error');return}
+ thumbCustom=t;refreshThumb();
+});
+$('btnThumbClear').addEventListener('click',()=>{thumbCustom=null;$('thumbInput').value='';refreshThumb()});
+function showCard(i){
+ const c=$('gurberCard');
+ c.textContent='';
+ if(!i||!i.name){c.classList.add('hidden');return}
+ if(thumbOk(i.thumb)){const im=document.createElement('img');im.className='thumbimg';im.alt='';im.src=i.thumb;c.appendChild(im)}
+ const b=document.createElement('div');b.className='cardbody';
+ const nm=document.createElement('div');nm.className='nm';nm.textContent=(i.locked?'🔒 ':'')+i.name;b.appendChild(nm);
+ if(Number.isFinite(i.size)){const mt=document.createElement('div');mt.className='mt';mt.textContent=formatBytes(i.size);b.appendChild(mt)}
+ if(i.desc){const ds=document.createElement('div');ds.className='ds';ds.textContent=i.desc;b.appendChild(ds)}
+ if(i.msg){const m=document.createElement('div');m.className='msg';m.textContent=i.msg;b.appendChild(m)}
+ c.appendChild(b);c.classList.remove('hidden');
+}
+const PUB_SLOTS=16,PUB_MAX_ITEMS=40,PUB_SCAN_MS=8000,PUB_EVERY=30000;
+const pubIdFor=n=>'gbr-pub1-'+n;
+const pubHosted=new Map(),pubKnown=new Map();
+let pubDirPeer=null,pubScanPeer=null,pubItems=[],pubScanning=false,pubTimer=null,pubOwnFp=null,isPublicShare=false,pubOwnT=0,pubOwnDesc='';
+const pubMainOk=m=>typeof m==='string'&&/^[\w-]{1,80}$/.test(m);
+const pubOk=it=>!!it&&typeof it==='object'&&typeof it.name==='string'&&it.name.length>0&&it.name.length<=255&&Number.isFinite(it.size)&&it.size>=0&&validFp(it.fp)&&pubMainOk(it.main);
+const pubCleanDesc=v=>typeof v==='string'?v.replace(/[\u0000-\u001f\u007f]+/g,' ').trim().slice(0,120):'';
+const pubClean=it=>({name:it.name,size:it.size,mime:typeof it.mime==='string'?it.mime.slice(0,100):'application/octet-stream',fp:it.fp.toLowerCase(),main:it.main,locked:!!it.locked,t:Number.isFinite(it.t)&&it.t>0?Math.min(it.t,Date.now()):0,desc:pubCleanDesc(it.desc),thumb:thumbOk(it.thumb)?it.thumb:''});
+function pubNote(d){
+ if(!d||d.pub!==true)return;
+ const it={name:d.name,size:d.size,mime:d.mime,fp:d.fp,main:d.main,locked:!!d.token,t:d.t,desc:d.desc,thumb:d.thumb};
+ if(pubOk(it)){const c=pubClean(it);pubKnown.set(c.fp,c)}
+}
+function pubSeedHook(){
+ const it=seedFp&&pubKnown.get(String(seedFp).toLowerCase());
+ if(it&&!it.locked)pubHost(it);
+}
+function pubHost(it){
+ if(!pubOk(it))return;
+ const c=pubClean(it);
+ pubHosted.set(c.fp,c);pubKnown.set(c.fp,c);
+ pubStartDir(0);
+}
+function pubUnhost(fp){
+ pubHosted.delete(fp);
+ if(!pubHosted.size)pubStopDir();
+}
+function pubStopDir(){
+ const p=pubDirPeer;pubDirPeer=null;
+ if(p){p.__retired=true;try{p.destroy()}catch(e){}}
+}
+function pubStartDir(slot){
+ if(pubDirPeer||unloading||!pubHosted.size||typeof Peer==='undefined')return;
+ const peer=newPeer(pubIdFor(slot));
+ pubDirPeer=peer;
+ const retire=()=>{peer.__retired=true;try{peer.destroy()}catch(e){}if(pubDirPeer===peer)pubDirPeer=null};
+ peer.on('connection',c=>{
+  c.on('data',d=>{
+   if(!d||typeof d!=='object'||d.type!=='list')return;
+   try{c.send({type:'list',items:[...pubHosted.values()].slice(0,PUB_MAX_ITEMS)})}catch(e){}
+  });
+  setTimeout(()=>{try{c.close()}catch(e){}},15000);
+ });
+ peer.on('disconnected',()=>{
+  if(unloading||peer.destroyed||peer.__retired)return;
+  setTimeout(()=>{if(!peer.destroyed&&peer.disconnected&&!peer.__retired)try{peer.reconnect()}catch(e){}},2000);
+ });
+ peer.on('error',e=>{
+  if(peer.__retired)return;
+  if(e.type==='unavailable-id'){
+   retire();
+   /* slot taken by another page: use the next one, and start over after the last */
+   if(slot+1<PUB_SLOTS)pubStartDir(slot+1);
+   else setTimeout(()=>pubStartDir(0),30000);
+   return;
+  }
+  if(e.type==='peer-unavailable')return;
+  retire();
+  setTimeout(()=>pubStartDir(0),10000);
+ });
+ peer.on('close',()=>{
+  if(unloading||peer.__retired)return;
+  if(pubDirPeer===peer)pubDirPeer=null;
+  setTimeout(()=>pubStartDir(0),3000);
+ });
+}
+function pubScan(probe){
+ if(pubScanning)return;
+ if(typeof Peer==='undefined'){setStatus('pubStatus','PeerJS did not load. Check your internet connection, reload the page, and try again.','error');return}
+ pubScanning=true;$('btnPubRefresh').disabled=true;
+ if(!pubItems.length)setStatus('pubStatus','Looking for public shares…');
+ const found=new Map(),settled=new Set();
+ let done=false,timer=null;
+ const peer=newPeer();pubScanPeer=peer;
+ const finish=ok=>{
+  if(done)return;done=true;clearTimeout(timer);
+  try{peer.destroy()}catch(e){}
+  if(pubScanPeer===peer)pubScanPeer=null;
+  pubScanning=false;$('btnPubRefresh').disabled=false;
+  if(!ok&&!found.size&&!pubHosted.size){setStatus('pubStatus','Cannot reach the signaling server. Check the internet connection and press Refresh.','error');return}
+  for(const it of pubHosted.values())if(!found.has(it.fp))found.set(it.fp,it);
+  pubItems=[...found.values()];
+  pubRender();
+  if(probe)pubProbe();
+ };
+ timer=setTimeout(()=>finish(true),PUB_SCAN_MS);
+ peer.on('error',e=>{
+  if(e.type==='peer-unavailable'){
+   const m=String(e.message||'');
+   for(let n=0;n<PUB_SLOTS;n++)if(mentionsId(m,pubIdFor(n)))settled.add(n);
+   if(settled.size>=PUB_SLOTS)finish(true);
+   return;
+  }
+  finish(false);
+ });
+ peer.on('open',()=>{
+  for(let n=0;n<PUB_SLOTS;n++){
+   let c;try{c=peer.connect(pubIdFor(n),{reliable:true})}catch(e){settled.add(n);continue}
+   c.on('open',()=>{try{c.send({type:'list'})}catch(e){}});
+   c.on('data',d=>{
+    if(!d||typeof d!=='object'||d.type!=='list'||!Array.isArray(d.items))return;
+    for(const raw of d.items.slice(0,PUB_MAX_ITEMS)){
+     if(!pubOk(raw))continue;
+     const it=pubClean(raw);
+     if(!found.has(it.fp))found.set(it.fp,it);
+     if(!pubKnown.has(it.fp))pubKnown.set(it.fp,it);
+    }
+    settled.add(n);try{c.close()}catch(e){}
+    if(settled.size>=PUB_SLOTS)finish(true);
+   });
+   c.on('close',()=>{settled.add(n);if(settled.size>=PUB_SLOTS)finish(true)});
+   c.on('error',()=>{settled.add(n);if(settled.size>=PUB_SLOTS)finish(true)});
+  }
+ });
+}
+const PUB_PROBE_SLOTS=6,PUB_PROBE_MS=7000;
+const pubSeedInfo=new Map();let pubProbing=false;
+const pubHidden=new Set();
+try{for(const f of JSON.parse(localStorage.getItem('gurber_pub_hidden')||'[]'))if(typeof f==='string')pubHidden.add(f)}catch(e){}
+function pubSaveHidden(){try{localStorage.setItem('gurber_pub_hidden',JSON.stringify([...pubHidden].slice(-500)))}catch(e){}}
+function pubAge(t){
+ if(!t)return '';
+ const s=Math.max(0,(Date.now()-t)/1000);
+ if(s<90)return 'just now';
+ if(s<3600)return Math.floor(s/60)+' min ago';
+ if(s<86400)return Math.floor(s/3600)+' h ago';
+ return Math.floor(s/86400)+' d ago';
+}
+/* counts how many seeds and whether the host are online, for the files on screen (up to 12) */
+function pubProbe(){
+ if(pubProbing||typeof Peer==='undefined')return;
+ const q=$('pubSearch').value.trim().toLowerCase();
+ const targets=pubItems.filter(it=>!pubHidden.has(it.fp)&&(!q||it.name.toLowerCase().includes(q))).slice(0,12);
+ if(!targets.length)return;
+ pubProbing=true;
+ const res=new Map(targets.map(it=>[it.fp,{seeds:0,host:false}]));
+ let done=false,timer=null;
+ const peer=newPeer();
+ const finish=()=>{
+  if(done)return;done=true;clearTimeout(timer);
+  try{peer.destroy()}catch(e){}
+  pubProbing=false;
+  for(const [fp,r] of res)pubSeedInfo.set(fp,r);
+  pubRender();
+ };
+ timer=setTimeout(finish,PUB_PROBE_MS);
+ peer.on('error',e=>{if(e.type!=='peer-unavailable')finish()});
+ peer.on('open',()=>{
+  const probe=(id,hit)=>{let c;try{c=peer.connect(id,{reliable:true})}catch(e){return}c.on('open',()=>{hit();try{c.close()}catch(e){}})};
+  for(const it of targets){
+   const r=res.get(it.fp);
+   probe(it.main,()=>{r.host=true});
+   for(let n=0;n<PUB_PROBE_SLOTS;n++)probe(seedIdFor(it.fp,n),()=>{r.seeds++});
+  }
+ });
+}
+function pubRender(){
+ const box=$('pubList');box.textContent='';
+ const q=$('pubSearch').value.trim().toLowerCase();
+ const visible=pubItems.filter(it=>!pubHidden.has(it.fp));
+ const list=visible.filter(it=>!q||it.name.toLowerCase().includes(q)||(it.desc||'').toLowerCase().includes(q));
+ const mode=$('pubSort').value,seedsOf=it=>(pubSeedInfo.get(it.fp)||{}).seeds||0,byName=(a,b)=>a.name.localeCompare(b.name);
+ list.sort(mode==='size'?(a,b)=>b.size-a.size||byName(a,b):mode==='seeds'?(a,b)=>seedsOf(b)-seedsOf(a)||byName(a,b):mode==='name'?byName:(a,b)=>(b.t||0)-(a.t||0)||byName(a,b));
+ for(const it of list){
+  const row=document.createElement('div');row.className='pubrow';
+  if(it.thumb){const im=document.createElement('img');im.className='pubthumb';im.alt='';im.src=it.thumb;row.appendChild(im)}
+  const info=document.createElement('div');info.className='info';
+  const nm=document.createElement('div');nm.className='nm';nm.textContent=(it.locked?'🔒 ':'')+it.name;
+  info.appendChild(nm);
+  if(it.desc){const ds=document.createElement('div');ds.className='ds';ds.textContent=it.desc;info.appendChild(ds)}
+  const parts=[formatBytes(it.size)],age=pubAge(it.t),si=pubSeedInfo.get(it.fp);
+  if(age)parts.push(age);
+  if(si){
+   if(si.host||si.seeds){
+    const sd=si.seeds?si.seeds+(si.seeds>=PUB_PROBE_SLOTS?'+':'')+' seed'+(si.seeds===1?'':'s'):'';
+    parts.push([sd,si.host?'host online':''].filter(Boolean).join(' · '));
+   }else parts.push('nobody online');
+  }
+  const mt=document.createElement('div');mt.className='mt';mt.textContent=parts.join(' · ');info.appendChild(mt);
+  const acts=document.createElement('div');acts.className='acts';
+  const b=document.createElement('button');b.type='button';b.className='primary';b.textContent='Download';
+  b.addEventListener('click',()=>pubDownload(it));
+  const h=document.createElement('button');h.type='button';h.className='copy';h.textContent='Hide';
+  h.addEventListener('click',()=>{pubHidden.add(it.fp);pubSaveHidden();pubRender()});
+  acts.append(b,h);row.append(info,acts);box.appendChild(row);
+ }
+ const hn=pubItems.length-visible.length,ub=$('btnPubUnhide');
+ ub.classList.toggle('hidden',!hn);ub.textContent='Unhide all ('+hn+')';
+ setStatus('pubStatus',list.length?`${list.length} public share${list.length===1?'':'s'} online.`:(visible.length?'No public shares match your search.':'No public shares are online right now.'),list.length?'success':'');
+}
+function pubDownload(it){
+ if(receiverPeer){setStatus('pubStatus','A transfer is already running. Finish or reload the page first.','error');return}
+ switchTab('receive');
+ if(it.locked){
+  gurberToken=null;knownName=it.name;showCard({name:it.name,size:it.size,desc:it.desc,thumb:it.thumb,locked:true});
+  $('offerInput').value='gurber:'+it.main+'@'+it.fp;
+  setStatus('receiveStatus',it.name+' is password-protected. Enter the password, then press Connect to sources.');
+  $('receivePw').focus();return;
+ }
+ startFromGurber({name:it.name,size:it.size,fp:it.fp,main:it.main,token:null,desc:it.desc,thumb:it.thumb});
+}
+function pubTabShown(){
+ pubRender();pubScan(true);
+ clearInterval(pubTimer);pubTimer=setInterval(()=>{if(!document.hidden)pubScan(false)},PUB_EVERY);
+}
+function pubTabHidden(){clearInterval(pubTimer);pubTimer=null}
+$('btnPubRefresh').addEventListener('click',()=>pubScan(true));
+$('pubSearch').addEventListener('input',pubRender);
+$('pubSort').addEventListener('change',pubRender);
+$('btnPubUnhide').addEventListener('click',()=>{pubHidden.clear();pubSaveHidden();pubRender()});
+window.addEventListener('pagehide',e=>{if(e.persisted)return;try{cleanupDisk()}catch(x){}try{releaseKept()}catch(x){}});
+window.addEventListener('beforeunload',()=>{unloading=true;for(const s of sources)try{s.c&&s.c.close()}catch(e){};if(mainPeer)mainPeer.destroy();for(const i of seedInsts)try{i.peer&&i.peer.destroy()}catch(e){}if(relayUp&&relayUp.peer)try{relayUp.peer.destroy()}catch(e){}if(receiverPeer)receiverPeer.destroy();pubStopDir();if(pubScanPeer)try{pubScanPeer.destroy()}catch(e){}});
+</script>
+</body>
+</html>
