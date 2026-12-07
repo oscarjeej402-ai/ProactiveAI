@@ -409,7 +409,7 @@ $('chatForm').addEventListener('submit',async e=>{
  if(/^\/swarm(?:\s|$)/i.test(text)){swarmMode=true;text=text.replace(/^\/swarm\s*/i,'').trim();if(!text){await uiAlert('Usage: /swarm describe the task you want a team of agents to tackle\n\nExample: /swarm build a polished platform game with levels, enemies, and a boss fight','Agent Swarm');return;}}
  if(text.startsWith('/')){$('messageInput').value='';resizeInput();if(await runSlash(text))return;}
  if(compacting){await uiAlert('The conversation is being compacted. Try again in a moment.');return;}
- if(needsModel()){await uiAlert('Open Settings and enter your Ollama model name first.');return;}
+ if(state.settings.backend==='ollama'&&!state.settings.model){await uiAlert('Open Settings and enter your Ollama model name first.');return;}
  if(tasks.size>=MAX_PARALLEL){await uiAlert(MAX_PARALLEL+' tasks are already running. Wait for one to finish, then send again.');return;}
  const taskId='t'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
  // History for this task: finished conversation only (other tasks that are still running are left out).
